@@ -95,9 +95,9 @@ Green package CI does NOT prove a real microphone, a downloaded Whisper model, u
 
 Return: source commit -> actual delta -> checks PASS/FAIL -> NOT VERIFIED -> residual risk/next engineering stage.
 
-## Educational documentation
+## Documentation entry points
 
-User-facing guides are isolated under user-guide/. Technical/AI work should start from AGENTS.md, ARCHITECTURE.md, AI_CONTEXT.md and DEVELOPMENT.md rather than scanning tutorial files.
+User-facing instructions are maintained in the root README files. Technical/AI work should start from AGENTS.md, ARCHITECTURE.md, AI_CONTEXT.md and DEVELOPMENT.md.
 
 Architecture 2.2 rule: every internal module uses explicit owner imports; context.py is gone and runtime.py is external compatibility only. The enforced dependency map is documented in IMPORT_BOUNDARIES.md.
 

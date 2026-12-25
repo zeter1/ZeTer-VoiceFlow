@@ -124,7 +124,7 @@ Architecture 2.2 removes every internal dependency on runtime.py and every wildc
 
 ## Documentation split
 
-Technical/AI docs stay in docs/. End-user educational material lives in docs/user-guide/. Do not mix user tutorials back into the technical architecture root.
+Technical/AI docs stay in docs/. User-facing quick-start instructions are maintained in README.md and README_EN.md. Do not recreate the retired docs/user-guide/ directory.
 
 ## Architecture 2.3 service boundary
 
