@@ -15,9 +15,8 @@ class CudaRuntimeTests(unittest.TestCase):
         self.assertEqual(
             select_backend_candidates("cuda", "auto", cuda_available=True),
             (
+                ("cuda", "int8_float32"),
                 ("cuda", "int8_float16"),
-                ("cuda", "float16"),
-                ("cuda", "int8"),
                 ("cpu", "int8"),
             ),
         )

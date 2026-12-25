@@ -20,7 +20,11 @@ def get_app_dir() -> Path:
     except Exception:
         return Path.cwd()
 
+UI_CHECK = "--ui-check" in sys.argv[1:]
 APP_DIR = get_app_dir()
+if UI_CHECK:
+    import tempfile
+    APP_DIR = Path(tempfile.mkdtemp(prefix="ZeTer VoiceFlow QA "))
 LOG_DIR = APP_DIR / "Логи проблем"
 RUN_LOG_STAMP = time.strftime("%Y-%m-%d_%H-%M-%S")
 RUN_LOG_DIR = LOG_DIR / f"run_{RUN_LOG_STAMP}_{os.getpid()}"
@@ -48,18 +52,22 @@ LAST_CATEGORY_LOG_PATHS = {name: LAST_RUN_DIR / filename for name, filename in C
 MAX_RUN_LOG_DIRS = 80
 SETTINGS_DIR = APP_DIR / "voiceflow_settings"
 SETTINGS_PATH = SETTINGS_DIR / "settings.json"
-LEGACY_SETTINGS_PATH = Path.home() / ".voiceflow_offline_settings.json"
+LEGACY_SETTINGS_PATH = (APP_DIR if UI_CHECK else Path.home()) / ".voiceflow_offline_settings.json"
 IS_WINDOWS = sys.platform.startswith("win")
 CUDA_REQUIRED_WINDOWS_DLLS = ("cublas64_12.dll", "cudnn_ops64_9.dll")
 
-APP_NAME = "VoiceFlow Offline"
+APP_NAME = "ZeTer VoiceFlow"
 DEFAULT_SAMPLE_RATE = 16_000
 DEFAULT_CHANNELS = 1
-LOCAL_WHISPER_MODEL = os.getenv("VOICEFLOW_LOCAL_MODEL", "medium")
-WHISPER_MODEL_OPTIONS = ["tiny", "base", "small", "medium", "large-v3"]
+LOCAL_WHISPER_MODEL = os.getenv("VOICEFLOW_LOCAL_MODEL", "small")
+WHISPER_MODEL_OPTIONS = ["tiny", "base", "small", "medium", "large-v3-turbo", "large-v3"]
+GIGAAM_MODELS = ("gigaam-v4-e2e-rnnt", "gigaam-v3-e2e-rnnt")
+SPEECH_MODELS = [*GIGAAM_MODELS, *WHISPER_MODEL_OPTIONS]
+if LOCAL_WHISPER_MODEL not in WHISPER_MODEL_OPTIONS:
+    LOCAL_WHISPER_MODEL = "small"
 QUALITY_OPTIONS = ["Быстро", "Точно", "Максимальная точность"]
 INFERENCE_DEVICE_OPTIONS = ["auto", "cuda", "cpu"]
-COMPUTE_TYPE_OPTIONS = ["auto", "int8_float16", "float16", "int8", "float32"]
+COMPUTE_TYPE_OPTIONS = ["auto", "int8_float32", "int8_float16", "float16", "int8", "float32"]
 STREAMING_SPEED_OPTIONS = ["Быстрее", "Баланс", "Качество"]
 STREAMING_MODE_OPTIONS = ["Вставлять фрагментами"]
 STREAMING_INTERVAL_OPTIONS = ["1", "2", "3", "4", "5", "6", "8", "10"]
@@ -70,13 +78,9 @@ STREAMING_MIN_SECONDS = 2.4
 STREAMING_MAX_SECONDS = 9.5
 STREAMING_TRAILING_SILENCE_SECONDS = 0.65
 STREAM_FINISH_TIMEOUT_SECONDS = 12.0
-# Realtime-only mode should not block the next hotkey while trying to
-# recognize a final tail after stop. Logs showed F9 was detected, but the
-# program stayed in finalizing/"Обрабатываю последний фрагмент" for up to
-# the timeout, so the user thought the hotkey worked only once. Keep the
-# hotkey responsive: confirmed chunks are inserted during recording, and the
-# stop action immediately releases the UI for the next F9.
-STREAM_FINAL_CHUNK_ON_STOP = False
+# The worker drains only audio after its current cursor. In whole-phrase mode
+# that is the entire recording. The UI remains responsive until DRAINED.
+STREAM_FINAL_CHUNK_ON_STOP = True
 # Pause-based punctuation: realtime text is inserted in chunks, so the best
 # signal for sentence boundaries is not only Whisper punctuation, but also a
 # real speech pause. Background PC/air-purifier noise can keep absolute audio
@@ -90,12 +94,13 @@ HOTKEY_START_GUARD_SECONDS = 0.18
 STARTUP_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
 STARTUP_VALUE_NAME = "VoiceFlowOffline"
 START_VISIBLE = any(arg.lower() in {"--show", "--window", "--visible"} for arg in sys.argv[1:])
-START_MINIMIZED = not START_VISIBLE or any(arg.lower() in {"--minimized", "--background", "--startup"} for arg in sys.argv[1:])
+START_MINIMIZED = not START_VISIBLE and any(arg.lower() in {"--minimized", "--background", "--startup"} for arg in sys.argv[1:])
 DEFAULT_HOTKEY = "ctrl+shift+space"
 HOTKEY_MODIFIERS = {"ctrl", "shift", "alt", "windows", "cmd", "command"}
 HOTKEY_MODIFIER_ORDER = ["ctrl", "shift", "alt", "windows", "cmd", "command"]
 HOTKEY_CAPTURE_CLEAR_KEYS = {"backspace", "delete", "esc"}
 HOTKEY_SPECIAL_KEYS = {
+    "backquote",
     "space", "enter", "tab", "backspace", "delete", "insert", "home", "end",
     "pageup", "pagedown", "up", "down", "left", "right", "esc",
     "capslock", "numlock", "scrolllock", "printscreen", "pause",
@@ -111,6 +116,7 @@ WINDOWS_HOTKEY_MIN_EDGE_GAP_SECONDS = 0.55
 WINDOWS_HOTKEY_HEARTBEAT_SECONDS = 5.0
 WINDOWS_HOTKEY_STUCK_DOWN_LOG_SECONDS = 1.0
 WINDOWS_HOTKEY_VK = {
+    "backquote":(0xC0,),
     "space": (0x20,),
     "enter": (0x0D,),
     "tab": (0x09,),

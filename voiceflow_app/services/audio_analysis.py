@@ -71,19 +71,13 @@ def build_audio_stats(
         )
 
     resolved_speech_threshold = (
-        float(speech_threshold)
-        if speech_threshold is not None
-        else float(activity_threshold)
+        float(speech_threshold) if speech_threshold is not None else float(activity_threshold)
     )
     speech_trailing_silence = trailing_silence
     if window_count >= 4 and window_size > 0:
-        if last_speech_window is None:
-            speech_trailing_silence = duration
-        else:
+        if last_speech_window is not None:
             silent_windows = max(0, int(window_count - int(last_speech_window) - 1))
-            speech_trailing_silence = (
-                silent_windows * int(window_size) / float(sample_rate)
-            )
+            speech_trailing_silence = silent_windows * int(window_size) / float(sample_rate)
 
     pause_seconds = max(trailing_silence, speech_trailing_silence)
     return {
@@ -122,7 +116,7 @@ def stream_audio_stats(frames: list[object], sample_rate: int) -> dict[str, floa
         audio = audio.astype(np.float32).mean(axis=1)
     else:
         audio = audio.astype(np.float32).reshape(-1)
-    if audio.size and np.nanmax(np.abs(audio)) > 2.0:
+    if audio.size and (np.issubdtype(frames[0].dtype, np.integer) or np.nanmax(np.abs(audio)) > 2.0):
         audio = audio / 32768.0
     if audio.size:
         audio = audio - float(np.mean(audio))
@@ -166,6 +160,11 @@ def stream_audio_stats(frames: list[object], sample_rate: int) -> dict[str, floa
                     median_rms,
                     speech_high_rms,
                 )
+                # In a continuously voiced interval the median can be nearly as
+                # loud as speech. Do not label the quieter syllables as a gap.
+                if speech_high_rms > 0.012:
+                    ceiling = max(0.006, min(noise_floor_rms * 1.8 + 0.003, speech_high_rms * 0.24))
+                    speech_threshold = min(speech_threshold, ceiling)
                 speech_windows = np.where(win_rms > speech_threshold)[0]
                 if speech_windows.size:
                     last_speech_window = int(speech_windows[-1])
@@ -192,3 +191,29 @@ def stream_audio_stats(frames: list[object], sample_rate: int) -> dict[str, floa
         speech_high_rms=speech_high_rms,
         last_speech_window=last_speech_window,
     )
+
+
+def quiet_boundary(frames, sample_rate):
+    """Choose a low-energy frame boundary in the final 0.9 s of continuous speech."""
+    if len(frames) < 3:
+        return len(frames)
+    from ..dependencies import np
+
+    sample_count = 0
+    start = len(frames)
+    while start and sample_count < sample_rate * 0.9:
+        start -= 1
+        sample_count += len(frames[start])
+    if len(frames) - start < 3:
+        return len(frames)
+    # Both sides of the split must be quiet. Prefer the latest equally quiet gap.
+    tail = np.concatenate(frames[start:]).reshape(-1).astype(np.float32)
+    edges = np.cumsum([len(f) for f in frames[start:]])[:-1]
+    radius = max(1, int(sample_rate * 0.035))
+    valid = edges[(edges >= radius) & (edges <= len(tail) - radius)]
+    if not valid.size:
+        return len(frames)
+    energies = np.r_[0.0, np.cumsum(tail * tail, dtype=np.float64)]
+    score = energies[valid + radius] - energies[valid - radius]
+    best = valid[len(valid) - 1 - int(np.argmin(score[::-1]))]
+    return start + int(np.searchsorted(edges, best)) + 1

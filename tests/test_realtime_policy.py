@@ -14,9 +14,18 @@ class RealtimePolicyTests(unittest.TestCase):
         timing = build_realtime_timing("Быстрее", 4, use_vad_filter=False, cpu_path_expected=True)
         self.assertEqual(timing.poll_interval, 0.18)
         self.assertEqual(timing.min_seconds, 1.35)
-        self.assertEqual(timing.max_seconds, 2.8)
+        self.assertEqual(timing.max_seconds, 4.4)
         self.assertEqual(timing.trailing_silence_required, 0.24)
         self.assertFalse(timing.streaming_vad_filter)
+
+    def test_short_interval_does_not_force_a_cut_while_a_word_is_still_being_spoken(self):
+        for profile in ("Быстрее", "Баланс"):
+            timing = build_realtime_timing(profile, 1, use_vad_filter=True, cpu_path_expected=True)
+            speech = dict(duration=3.9, peak=0.2, rms=0.04, pause_seconds=0.0)
+            self.assertFalse(decide_chunk_commit(speech, timing).commit)
+            self.assertTrue(decide_chunk_commit(dict(speech, pause_seconds=0.5), timing).commit)
+            self.assertTrue(decide_chunk_commit(dict(speech, duration=4.5), timing).forced_commit)
+            self.assertTrue(decide_chunk_commit(speech, timing, is_final=True).commit)
 
     def test_quality_cpu_profile_is_more_conservative(self) -> None:
         timing = build_realtime_timing("Качество", 4, use_vad_filter=False, cpu_path_expected=True)
@@ -53,7 +62,7 @@ class RealtimePolicyTests(unittest.TestCase):
             timing,
         )
         forced = decide_chunk_commit(
-            {"duration": 3.0, "peak": 0.2, "rms": 0.05, "pause_seconds": 0.0},
+            {"duration": timing.max_seconds, "peak": 0.2, "rms": 0.05, "pause_seconds": 0.0},
             timing,
         )
         self.assertTrue(pause.commit)

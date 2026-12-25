@@ -6,17 +6,16 @@ a real microphone or PortAudio device.
 
 from __future__ import annotations
 
+import re
 from typing import Protocol
 
 
 class AudioDeviceBackend(Protocol):
     default: object
 
-    def query_devices(self, *args: object, **kwargs: object) -> object:
-        ...
+    def query_devices(self, *args: object, **kwargs: object) -> object: ...
 
-    def query_hostapis(self, index: int) -> object:
-        ...
+    def query_hostapis(self, index: int) -> object: ...
 
 
 def list_input_devices(backend: AudioDeviceBackend) -> list[tuple[int, str]]:
@@ -56,3 +55,20 @@ def get_input_devices() -> list[tuple[int, str]]:
     from .dependencies import sd
 
     return list_input_devices(sd)
+
+
+def resolve_input_label(saved: str, options: list[tuple[int, str]]) -> str | None:
+    """Match a unique microphone name and host API across channel/index changes."""
+    if not saved or any(label == saved for _, label in options):
+        return saved
+
+    def identity(label):
+        value = label.removesuffix(" — по умолчанию")
+        match = re.fullmatch(r"\d+: (.+) — (.+) — \d+ ch", value)
+        return match.groups() if match else None
+
+    key = identity(saved)
+    if not key:
+        return None
+    matches = [label for _, label in options if identity(label) == key]
+    return matches[0] if len(matches) == 1 else None

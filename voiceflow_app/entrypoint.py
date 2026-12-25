@@ -15,6 +15,7 @@ from .config import (
     LOG_DIR,
     RUN_LOG_DIR,
     START_MINIMIZED,
+    UI_CHECK,
 )
 from .single_instance import (
     acquire_single_instance_lock,
@@ -47,6 +48,27 @@ def run_self_test() -> int:
         "problem_log_dir_name": LOG_DIR.name == "Логи проблем",
     }
     errors: dict[str, str] = {}
+    try:
+        import onnx_asr
+
+        checks["gigaam"] = callable(onnx_asr.load_model)
+    except Exception as exc:
+        checks["gigaam"] = False
+        errors["gigaam"] = type(exc).__name__
+
+    try:
+        from .ui.webview_host import document, load_sdk
+
+        checks["webview2"] = bool(load_sdk().CoreWebView2Environment.GetAvailableBrowserVersionString())
+        from .cuda_runtime import TEST_CLIP
+
+        from .services.gigaam import RUSSIAN_PROBE
+
+        checks["test_input"] = TEST_CLIP.is_file() and RUSSIAN_PROBE.is_file()
+        checks["web_assets"] = 'send("ready")' in document()
+    except Exception as exc:
+        checks["webview2"] = False
+        errors["webview2"] = type(exc).__name__
 
     dependency_names = (
         "numpy",
@@ -70,16 +92,19 @@ def run_self_test() -> int:
             pystray,
             sd,
         )
-        checks.update({
-            "numpy": np is not None,
-            "sounddevice": sd is not None,
-            "faster_whisper": WhisperModel is not None,
-            "pyperclip": pyperclip is not None,
-            "pyautogui": pyautogui is not None,
-            "keyboard": keyboard is not None,
-            "pystray": pystray is not None,
-            "pillow": Image is not None and ImageDraw is not None,
-        })
+
+        checks.update(
+            {
+                "numpy": np is not None,
+                "sounddevice": sd is not None,
+                "faster_whisper": WhisperModel is not None,
+                "pyperclip": pyperclip is not None,
+                "pyautogui": pyautogui is not None,
+                "keyboard": keyboard is not None,
+                "pystray": pystray is not None,
+                "pillow": Image is not None and ImageDraw is not None,
+            }
+        )
     except BaseException as exc:
         for name in dependency_names:
             checks[name] = False
@@ -87,6 +112,7 @@ def run_self_test() -> int:
 
     try:
         import language_tool_python  # type: ignore  # noqa: F401
+
         checks["language_tool_python"] = True
     except Exception as exc:
         checks["language_tool_python"] = False
@@ -94,6 +120,7 @@ def run_self_test() -> int:
 
     try:
         import tkinter  # noqa: F401
+
         checks["tkinter"] = True
     except Exception as exc:
         checks["tkinter"] = False
@@ -101,6 +128,7 @@ def run_self_test() -> int:
 
     try:
         from .app.main_window import VoiceFlowOfflineApp  # noqa: F401
+
         checks["app_import"] = True
     except BaseException as exc:
         checks["app_import"] = False
@@ -108,6 +136,7 @@ def run_self_test() -> int:
 
     try:
         from .composition import build_default_application_services
+
         composition = build_default_application_services()
         checks["application_composition"] = all(
             item is not None
@@ -139,18 +168,30 @@ def run_self_test() -> int:
 
 
 def main() -> None:
+    if sys.argv[1:2] == ["--install-model"]:
+        from .services.models import install_entry
+
+        raise SystemExit(install_entry(sys.argv[2:]))
+    if sys.argv[1:2] == ["--cuda-check"]:
+        from .cuda_runtime import run_cuda_check
+
+        raise SystemExit(run_cuda_check(sys.argv[2:]))
     if "--self-test" in sys.argv[1:]:
         raise SystemExit(run_self_test())
 
     # Acquire the mutex before diagnostics, third-party dependencies, Tk or
     # application imports. A blocked second instance must not reset _last_run
     # or pay the heavy import cost before it exits.
+    if UI_CHECK:
+        if "--probe-speech" in sys.argv:
+            os.environ["HF_HUB_OFFLINE"] = "1"
+            os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+        from .ui.check import run_check
+
+        raise SystemExit(run_check())
     if not acquire_single_instance_lock():
         try:
-            print(
-                f"{APP_NAME} уже запущен. Второй экземпляр закрыт, "
-                "чтобы не конфликтовали горячие клавиши."
-            )
+            print(f"{APP_NAME} уже запущен. Второй экземпляр закрыт, чтобы не конфликтовали горячие клавиши.")
         except Exception:
             pass
         return
@@ -200,6 +241,10 @@ def main() -> None:
     )
     write_diagnostics_snapshot()
 
+    if sys.platform == "win32":
+        import ctypes
+
+        ctypes.windll.user32.SetProcessDPIAware()
     root = tk.Tk()
     try:
         style = ttk.Style()

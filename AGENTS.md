@@ -1,10 +1,10 @@
-# AGENTS.md — VoiceFlow repository operating guide
+# AGENTS.md — ZeTer VoiceFlow repository operating guide
 
 Durable repository context for ChatGPT, Codex and other coding agents. One-off acceptance criteria belong in the current task.
 
 ## Mission and source of truth
 
-VoiceFlow is a Windows-first offline dictation application: microphone -> faster-whisper -> stable realtime text -> optional voice command/cleanup -> current Windows input target.
+ZeTer VoiceFlow is a Windows-first offline dictation application: microphone -> faster-whisper -> stable realtime text -> optional voice command/cleanup -> current Windows input target.
 
 Source of truth order: current main/files -> failing test/Actions/runtime logs -> this file + docs/ARCHITECTURE.md -> older prose docs. Preserve working behavior unless a task explicitly changes it.
 
@@ -34,6 +34,10 @@ Source of truth order: current main/files -> failing test/Actions/runtime logs -
 - services/transcription.py — LocalTranscriber / faster-whisper; environment probing is injected.
 - services/text_cleaner.py — LocalTextCleaner.
 - services/contracts.py — explicit Protocol contracts for recorder/transcriber/cleaner.
+- ui/webview_host.py and ui/web/ — WebView2 runtime, local document and frontend.
+- focus_guard.py — Windows field identity and standard Edit insertion.
+- services/models.py — model catalogue, local snapshot checks and explicit installation.
+- core/preferences.py, core/writing.py and history.py — setting validation, text profiles and opt-in history.
 - ui/notifications.py — notification windows.
 - ui/tray.py — system tray.
 - app/main_window.py — Tk shell/composition consumer; concrete services are injected.
@@ -64,8 +68,8 @@ Source of truth order: current main/files -> failing test/Actions/runtime logs -
 
 ## Critical invariants
 
-1. Source logs/settings remain beside the repository entrypoint; frozen logs/settings remain beside VoiceFlow.exe.
-2. Stable fragments are inserted during recording; stop must not paste the whole transcript again.
+1. Source logs/settings remain beside the repository entrypoint; frozen logs/settings remain beside `ZeTer VoiceFlow.exe`.
+2. Whole-phrase and hold sessions wait until stop. Live sessions insert stable fragments during recording and only process the remaining audio at stop.
 2a. `HeadlessSessionController` owns session identity and committed realtime text; Tk mixins must not create a second competing owner.
 3. Hotkey/audio callbacks must not perform heavy inference/UI work inline.
 4. Tk widgets are updated through Tk/main-thread scheduling, not arbitrary worker threads.
@@ -87,7 +91,7 @@ Stale worker result / queue race -> worker_messages.py + app/worker_dispatch.py 
 Punctuation/cleanup policy -> services/text_cleaner.py + app/realtime_text_pipeline.py. Exact paste payload / raw-vs-cleaned / trailing command split -> app/realtime_text_pipeline.py.
 Voice commands -> voice_commands.py parsing + app/realtime_text_pipeline.py split/plan + app/realtime_delivery.py + desktop_delivery.py execution.
 Hotkey starts once/double fires -> app/hotkeys.py + hotkey_trace.jsonl.
-Wrong-window/paste failure -> app/realtime_delivery.py + desktop_delivery.py + windows_insertion.py + insertion.jsonl.
+Wrong-window/paste failure -> app/recording.py + app/worker_dispatch.py + app/realtime_delivery.py + desktop_delivery.py + focus_guard.py + windows_insertion.py + insertion.jsonl.
 Tray/notification -> ui/*.
 Settings/autostart -> settings.py + windows_startup.py + app/actions.py.
 EXE/release -> workflow + RELEASE_NOTES_RU.md.
@@ -104,7 +108,7 @@ Prefer minimal diffs, explicit state ownership, queue/message contracts and regr
 
 1. Static parse/compile.
 2. Offline unittest contracts.
-3. PyInstaller + packaged VoiceFlow.exe --self-test.
+3. PyInstaller + packaged `"ZeTer VoiceFlow.exe" --self-test`.
 4. Interactive Windows GUI/hotkey/microphone/paste.
 5. Real CPU/CUDA model/audio-device scenario.
 
@@ -130,7 +134,7 @@ Application orchestration depends on service behavior, not CUDA/DLL/PortAudio/re
 
 `composition.py` is the concrete-service creation boundary. `VoiceFlowOfflineApp` may accept injected `ApplicationServices` and should not instantiate recorder/transcriber/cleaner/notification/tray implementations directly.
 
-`app/session_controller.py` is stdlib + service-contract based and is the preferred seam for capture lifecycle/session identity/committed realtime text and frames→WAV→transcription orchestration. Preserve the stop ordering invariant: stop capture → signal realtime worker → discard buffered frames.
+`app/session_controller.py` is stdlib + service-contract based and is the preferred seam for capture lifecycle/session identity/committed realtime text and frames→WAV→transcription orchestration. Preserve the stop ordering invariant: stop capture → signal realtime worker → accept matching DRAINED → discard buffered frames.
 
 Before changing start/stop/restart/finalizing behavior, run/read `tests/test_session_controller.py` and `docs/APPLICATION_SESSION.md`.
 

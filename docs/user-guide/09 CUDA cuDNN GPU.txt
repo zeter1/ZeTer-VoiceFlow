@@ -1,4 +1,4 @@
-VoiceFlow Offline — CUDA/cuDNN/GPU
+ZeTer VoiceFlow Offline — CUDA/cuDNN/GPU
 ==================================
 
 Для ускорения распознавания через NVIDIA GPU нужны:

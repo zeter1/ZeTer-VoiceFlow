@@ -1,13 +1,10 @@
-"""Local faster-whisper transcription service.
-
-Extracted from the historical monolithic voiceflow.py without intentional
-runtime behavior changes. Dependencies are imported from their focused owners.
-"""
+"""Local Whisper and GigaAM recognition with a shared one-model cache."""
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
+from io import BytesIO
 import re
 import threading
 import time
@@ -15,6 +12,7 @@ import traceback
 from typing import Any, Callable, Optional
 
 from ..config import (
+    GIGAAM_MODELS,
     LOCAL_WHISPER_MODEL,
     WHISPER_MODEL_OPTIONS,
 )
@@ -31,12 +29,27 @@ class LocalTranscriber:
         model_factory: Optional[Callable[..., Any]] = None,
     ):
         self._backend_runtime = backend_runtime or CudaRuntimeProbe()
+        self._use_cache = model_factory is None
         self._model_factory = model_factory if model_factory is not None else WhisperModel
         self._models: dict[tuple[str, str, str], Any] = {}
         self._failed_backends: set[tuple[str, str, str]] = set()
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._transcribe_lock = threading.Lock()
         self.active_backend_label = "not loaded"
+        self.active_model = ""
+        self.elapsed_seconds = 0.0
+        self.fallback = False
+        self._closed = False
+        self.compatibility_mode = False
+
+    def close(self):
+        self._closed = True
+        close = getattr(self._backend_runtime, "close", None)
+        if close:
+            close()
+
+    def prepare(self, model, device, compute_type):
+        self._load_model(model, device, compute_type)
 
     def _normalize_model_name(self, model_name: str) -> str:
         return model_name if model_name in WHISPER_MODEL_OPTIONS else LOCAL_WHISPER_MODEL
@@ -77,11 +90,31 @@ class LocalTranscriber:
         return result.ok, result.details
 
     def _load_model(self, model_name: str, device: str = "auto", compute_type: str = "auto") -> Any:
+        with self._lock:
+            return self._select_model(model_name, device, compute_type)
+
+    def _select_model(self, model_name, device, compute_type):
+        if model_name in GIGAAM_MODELS:
+            from .gigaam import load
+
+            if self._closed:
+                raise RuntimeError("Transcriber closing")
+            key = (model_name, "cpu", "int8")
+            if key not in self._models:
+                self._models.clear()
+                self._models[key] = load(model_name)
+                self.elapsed_seconds = 0.0
+            self.active_backend_label = "cpu/int8"
+            self.active_model = model_name
+            self.fallback = self.compatibility_mode = False
+            return self._models[key]
         if self._model_factory is None:
             raise RuntimeError("Не установлен faster-whisper. Выполни: pip install faster-whisper")
         model_name = self._normalize_model_name(model_name)
         errors: list[str] = []
         for cand_device, cand_compute in self._device_compute_candidates(device, compute_type):
+            if self._closed:
+                raise RuntimeError("Transcriber closing")
             key = (model_name, cand_device, cand_compute)
             if key in self._failed_backends:
                 continue
@@ -100,28 +133,53 @@ class LocalTranscriber:
                         )
                         continue
 
-                with self._lock:
-                    if key not in self._models:
-                        kwargs = {
-                            "device": cand_device,
-                            "compute_type": cand_compute,
-                        }
-                        if cand_device == "cpu":
-                            # Ryzen 5 5600X has 6 cores / 12 threads; leave 1-2 threads for UI/system.
-                            kwargs["cpu_threads"] = max(4, min(10, (os.cpu_count() or 8) - 1))
-                        log_info("Loading Whisper model", model=model_name, device=cand_device, compute_type=cand_compute)
-                        self._models[key] = self._model_factory(model_name, **kwargs)
-                    self.active_backend_label = f"{cand_device}/{cand_compute}"
-                    if cand_device == "cuda":
-                        self._backend_runtime.mark_verified(cand_compute)
-                    log_info("Whisper backend selected", model=model_name, device=cand_device, compute_type=cand_compute)
-                    return self._models[key]
-            except BaseException as exc:
+                if key not in self._models:
+                    kwargs = {
+                        "device": cand_device,
+                        "compute_type": cand_compute,
+                    }
+                    if cand_device == "cpu":
+                        # Use both threads on dual-core systems. Limit oversubscription on larger CPUs.
+                        kwargs["cpu_threads"] = max(1, min(6, os.cpu_count() or 4))
+                    log_info(
+                        "Loading Whisper model", model=model_name, device=cand_device, compute_type=cand_compute
+                    )
+                    self._models.clear()
+                    source = model_name
+                    if self._use_cache:
+                        from .models import snapshot
+
+                        source = snapshot(model_name)
+                        kwargs["local_files_only"] = True
+                    self._models[key] = self._model_factory(source, **kwargs)
+                failed_cuda = any(k[0] == model_name and k[1] == "cuda" for k in self._failed_backends)
+                self.fallback = cand_device == "cpu" and (
+                    device == "cuda" or (device == "auto" and failed_cuda)
+                )
+                preferred = "int8_float32" if compute_type == "auto" else compute_type
+                self.compatibility_mode = cand_device == "cuda" and cand_compute != preferred
+                self.active_model = model_name
+                actual = getattr(getattr(self._models[key], "model", None), "compute_type", cand_compute)
+                self.active_backend_label = f"{cand_device}/{actual}"
+                if cand_device == "cuda":
+                    self._backend_runtime.mark_verified(cand_compute)
+                log_info(
+                    "Whisper backend selected", model=model_name, device=cand_device, compute_type=cand_compute
+                )
+                return self._models[key]
+            except Exception as exc:
                 self._failed_backends.add(key)
                 err_text = "".join(traceback.format_exception_only(type(exc), exc)).strip()
                 errors.append(f"{cand_device}/{cand_compute}: {err_text}")
-                log_exception("Whisper backend load failed", exc, model=model_name, device=cand_device, compute_type=cand_compute)
+                log_exception(
+                    "Whisper backend load failed",
+                    exc,
+                    model=model_name,
+                    device=cand_device,
+                    compute_type=cand_compute,
+                )
                 continue
+        self._failed_backends.clear()
         raise RuntimeError(
             "Не удалось загрузить Whisper-модель ни на одном backend. "
             "Если хочешь GPU, проверь CUDA/cuDNN. Подробности: " + " | ".join(errors[-3:])
@@ -129,7 +187,7 @@ class LocalTranscriber:
 
     def transcribe(
         self,
-        wav_path: Path,
+        wav_path: Path | BytesIO,
         language: str = "auto",
         model_name: str = LOCAL_WHISPER_MODEL,
         quality: str = "Максимальная точность",
@@ -140,15 +198,16 @@ class LocalTranscriber:
         compute_type: str = "auto",
         streaming: bool = False,
     ) -> str:
-        """Transcribe audio with faster-whisper.
-
-        For realtime chunks we intentionally use faster decoding parameters than
-        the final/full-recording path. Beam 8 on large-v3 is too slow for live
-        typing on a Ryzen 5 5600X; GPU + int8_float16 and beam 1-3 is the right
-        low-latency compromise.
-        """
+        """Transcribe one complete phrase or one live fragment."""
         started_at = time.perf_counter()
         model = self._load_model(model_name, device=device, compute_type=compute_type)
+        if model_name in GIGAAM_MODELS:
+            from .gigaam import recognize
+
+            with self._transcribe_lock:
+                result = recognize(model, wav_path, use_vad_filter)
+            self.elapsed_seconds = time.perf_counter() - started_at
+            return result
         lang = None if language == "auto" else language
         beam_size, best_of, patience = self._quality_params(quality, streaming=streaming)
         initial_prompt = self._build_initial_prompt(language, custom_terms, context_text)
@@ -182,14 +241,20 @@ class LocalTranscriber:
             # Supported by current faster-whisper; removed below if user has an older build.
             kwargs["without_timestamps"] = True
 
+        source = str(wav_path) if isinstance(wav_path, Path) else wav_path
         with self._transcribe_lock:
             try:
-                segments, _info = model.transcribe(str(wav_path), **kwargs)
+                if hasattr(source, "seek"):
+                    source.seek(0)
+                segments, _info = model.transcribe(source, **kwargs)
             except TypeError:
                 kwargs.pop("without_timestamps", None)
-                segments, _info = model.transcribe(str(wav_path), **kwargs)
+                if hasattr(source, "seek"):
+                    source.seek(0)
+                segments, _info = model.transcribe(source, **kwargs)
             text = " ".join(segment.text.strip() for segment in segments).strip()
         result = re.sub(r"\s+", " ", text).strip()
+        self.elapsed_seconds = time.perf_counter() - started_at
         log_info(
             "Transcription completed",
             wav_path=wav_path,

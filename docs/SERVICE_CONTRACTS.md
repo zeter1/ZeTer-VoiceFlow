@@ -1,4 +1,4 @@
-# VoiceFlow — Service Contracts & Adapters
+# ZeTer VoiceFlow — Service Contracts & Adapters
 
 Документ для ChatGPT/Codex и разработчиков. Цель — отделять **что должна делать подсистема** от **как конкретно Windows/PortAudio/CUDA выполняют side effect**.
 

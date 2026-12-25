@@ -7,6 +7,7 @@ can run without microphone, Whisper, CUDA or GUI dependencies.
 from __future__ import annotations
 
 from pathlib import Path
+from io import BytesIO
 from typing import Optional, Protocol, runtime_checkable
 
 
@@ -17,32 +18,27 @@ class AudioRecorderContract(Protocol):
     channels: int
 
     @property
-    def is_recording(self) -> bool:
-        ...
+    def is_recording(self) -> bool: ...
 
-    def start(self) -> None:
-        ...
+    def start(self) -> None: ...
 
-    def stop_discard(self) -> None:
-        ...
+    def stop_discard(self) -> None: ...
 
-    def stop_stream_keep_frames(self) -> None:
-        ...
+    def stop_stream_keep_frames(self) -> None: ...
 
-    def discard_frames(self) -> None:
-        ...
+    def discard_frames(self) -> None: ...
 
-    def stop_to_wav(self) -> Path:
-        ...
+    def stop_to_wav(self) -> Path: ...
 
-    def frames_count(self) -> int:
-        ...
+    def frames_count(self) -> int: ...
 
-    def get_frames_since(self, frame_index: int) -> tuple[list[object], int, int]:
-        ...
+    def get_frames_since(self, frame_index: int) -> tuple[list[object], int, int]: ...
 
-    def frames_to_wav(self, frames: list[object], prefix: str = "stream_chunk") -> Optional[Path]:
-        ...
+    def frames_to_wav(self, frames: list[object], prefix: str = "stream_chunk") -> Optional[Path | BytesIO]: ...
+
+
+class MeteredRecorder(AudioRecorderContract, Protocol):
+    def take_peak(self) -> float: ...
 
 
 @runtime_checkable
@@ -53,12 +49,11 @@ class TranscriberContract(Protocol):
         self,
         device_option: str,
         compute_type_option: str,
-    ) -> list[tuple[str, str]]:
-        ...
+    ) -> list[tuple[str, str]]: ...
 
     def transcribe(
         self,
-        wav_path: Path,
+        wav_path: Path | BytesIO,
         language: str = "auto",
         model_name: str = "small",
         quality: str = "Максимальная точность",
@@ -68,8 +63,7 @@ class TranscriberContract(Protocol):
         device: str = "auto",
         compute_type: str = "auto",
         streaming: bool = False,
-    ) -> str:
-        ...
+    ) -> str: ...
 
 
 @runtime_checkable
@@ -81,5 +75,4 @@ class TextCleanerContract(Protocol):
         language: str,
         custom_terms: str = "",
         deep_grammar: bool = True,
-    ) -> str:
-        ...
+    ) -> str: ...

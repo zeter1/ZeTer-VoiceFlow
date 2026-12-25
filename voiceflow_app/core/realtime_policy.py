@@ -45,13 +45,15 @@ def build_realtime_timing(
     if profile == "Быстрее":
         poll_interval = 0.18
         min_seconds = min(max(0.75, interval * 0.35), 1.35)
-        max_seconds = min(max(1.60, interval * 0.75), 2.80)
+        # Small pauses still win immediately. Cutting sustained speech every
+        # 3.6 s split endings even with low-energy boundary selection.
+        max_seconds = min(max(4.40, interval * 1.10), 5.50)
         trailing_silence_required = 0.24
         sentence_end_pause_seconds = STREAM_SENTENCE_PAUSE_SECONDS_FAST
     elif profile == "Баланс":
         poll_interval = 0.26
         min_seconds = min(max(1.35, interval * 0.55), 2.40)
-        max_seconds = min(max(3.80, interval * 1.35), 6.00)
+        max_seconds = min(max(4.40, interval * 1.35), 6.00)
         trailing_silence_required = 0.42
         sentence_end_pause_seconds = STREAM_SENTENCE_PAUSE_SECONDS_BALANCE
     elif cpu_path_expected:
@@ -73,9 +75,7 @@ def build_realtime_timing(
         max_seconds=max_seconds,
         trailing_silence_required=trailing_silence_required,
         sentence_end_pause_seconds=sentence_end_pause_seconds,
-        streaming_vad_filter=bool(
-            use_vad_filter or profile in {"Баланс", "Качество"}
-        ),
+        streaming_vad_filter=bool(use_vad_filter or profile in {"Баланс", "Качество"}),
         max_bad_hold_seconds=max(max_seconds + 3.0, max_seconds * 1.75),
     )
 
@@ -97,9 +97,7 @@ def decide_chunk_commit(
     duration = float(stats.get("duration", 0.0))
     peak = float(stats.get("peak", 0.0))
     rms = float(stats.get("rms", 0.0))
-    pause_seconds = float(
-        stats.get("pause_seconds", stats.get("trailing_silence", 0.0))
-    )
+    pause_seconds = float(stats.get("pause_seconds", stats.get("trailing_silence", 0.0)))
 
     if is_final:
         if duration < 0.20 or peak < 0.008 or rms < 0.0018:

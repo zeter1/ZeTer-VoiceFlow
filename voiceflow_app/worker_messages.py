@@ -8,6 +8,9 @@ from typing import Protocol
 
 
 class WorkerMessageKind(str, Enum):
+    GLOBAL_HOTKEY_RELEASED = "global_hotkey_released"
+    DRAINED = "drained"
+    TASK_DONE = "task_done"
     GLOBAL_HOTKEY_PRESSED = "global_hotkey_pressed"
     EXTERNAL_TOGGLE_RECORDING = "external_toggle_recording"
     EXTERNAL_SHOW_WINDOW = "external_show_window"

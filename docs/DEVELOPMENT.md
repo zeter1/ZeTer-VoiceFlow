@@ -1,4 +1,4 @@
-# Разработка и проверка VoiceFlow
+# Разработка и проверка ZeTer VoiceFlow
 
 ## Установка
 
@@ -15,7 +15,19 @@ py -m pip install -r requirements.txt
 py voiceflow.py
 ~~~
 
-voiceflow.py — compatibility launcher; implementation находится в voiceflow_app.
+Основное окно использует Microsoft Edge WebView2 Runtime. Код находится в `voiceflow_app`. Флаг `--startup` предназначен для запуска в трее.
+
+## Контрольные сценарии Windows
+
+Выполняйте проверки на отдельной копии. Для `--ui-check` приложение создаёт временный профиль с отчётом и снимками, имитирует микрофон и события клавиатуры, проверяет WebView2 и стандартные поля Windows. Добавление `--probe-speech` использует локальную модель `base` и контрольную запись. Для проверки требуется уже установленная модель. Команда `--self-test` проверяет импорты и ресурсы без открытия окна.
+
+~~~powershell
+python -B -X utf8 voiceflow.py --ui-check
+python -B -X utf8 voiceflow.py --ui-check --probe-speech
+& '.\dist\ZeTer VoiceFlow\ZeTer VoiceFlow.exe' --self-test
+~~~
+
+Проверку с настоящим микрофоном проводите с безобидной фразой в пустом документе. Проверьте два нажатия и удержание, переход в другое окно перед остановкой, возврат после остановки, вставку одного фрагмента и отсутствие повторов. Для каждой ошибки указывайте режим, выбранную модель и фактический процессор.
 
 ## Offline verification
 
@@ -28,8 +40,6 @@ python -m unittest discover -s tests -v
 # tests/test_hotkey_state.py
 # Architecture 2.2 import boundaries: tests/test_repository_contract.py
 ~~~
-
-GitHub Actions измеряет покрытие строк и ветвей `voiceflow.py` и `voiceflow_app/` этим набором тестов. После успешной проверки отчёт Cobertura `coverage.xml` доступен в артефакте `zeter-coverage` на странице запуска. Для покрытия `main` выбирайте запуск события `push` с нужным SHA коммита. Микрофон, горячие клавиши и распознавание проверяются отдельно на Windows.
 
 ## Evidence по типу изменения
 
@@ -57,7 +67,7 @@ Green compile не доказывает microphone/CUDA/hotkey behavior.
 
 ## Privacy
 
-Логи проблем и особенно dictation_text.txt могут содержать пользовательский текст. Не публиковать их без просмотра.
+Новая диагностика исключает текст диктовки и звук. Старые логи, включая dictation_text.txt, могут содержать личные данные. История и настройки также приватны.
 
 ## Import discipline
 

@@ -40,6 +40,8 @@ huggingface/
 
 # Temporary audio/data
 *.wav
+!voiceflow_app/ui/web/diagnostic.wav
+!voiceflow_app/ui/web/diagnostic-ru.wav
 *.tmp
 *.temp
 

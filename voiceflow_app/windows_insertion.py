@@ -9,7 +9,6 @@ import time
 from typing import Optional
 
 from .config import IS_WINDOWS
-from .dependencies import pyautogui
 
 
 @dataclass
@@ -21,6 +20,7 @@ class PasteTarget:
 
 
 if IS_WINDOWS:
+
     class GUITHREADINFO(ctypes.Structure):
         _fields_ = [
             ("cbSize", wintypes.DWORD),
@@ -53,7 +53,7 @@ def get_paste_target() -> PasteTarget:
     try:
         user32 = ctypes.windll.user32
         foreground_hwnd = _as_int_hwnd(user32.GetForegroundWindow())
-        focus_hwnd = foreground_hwnd
+        focus_hwnd = None
 
         if foreground_hwnd:
             thread_id = user32.GetWindowThreadProcessId(foreground_hwnd, None)
@@ -61,7 +61,7 @@ def get_paste_target() -> PasteTarget:
                 gui = GUITHREADINFO()
                 gui.cbSize = ctypes.sizeof(GUITHREADINFO)
                 if user32.GetGUIThreadInfo(thread_id, ctypes.byref(gui)):
-                    focus_hwnd = _as_int_hwnd(gui.hwndFocus) or foreground_hwnd
+                    focus_hwnd = _as_int_hwnd(gui.hwndFocus)
 
         return PasteTarget(foreground_hwnd=foreground_hwnd, focus_hwnd=focus_hwnd)
     except Exception:
@@ -109,11 +109,7 @@ def restore_paste_target(target: Optional[PasteTarget]) -> bool:
         current_thread_id = kernel32.GetCurrentThreadId()
         target_thread_id = user32.GetWindowThreadProcessId(hwnd, None)
         foreground_hwnd = user32.GetForegroundWindow()
-        foreground_thread_id = (
-            user32.GetWindowThreadProcessId(foreground_hwnd, None)
-            if foreground_hwnd
-            else 0
-        )
+        foreground_thread_id = user32.GetWindowThreadProcessId(foreground_hwnd, None) if foreground_hwnd else 0
 
         attached_target = False
         attached_foreground = False
@@ -159,68 +155,114 @@ def is_paste_target_active(target: Optional[PasteTarget]) -> bool:
         return False
 
 
+def modifiers_pressed():
+    return IS_WINDOWS and any(
+        ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000 for vk in (0x10, 0x11, 0x12, 0x5B, 0x5C)
+    )
+
+
 def send_ctrl_v_native() -> bool:
-    """Send Ctrl+V using Windows SendInput; fallback to keybd_event/pyautogui."""
-    if IS_WINDOWS:
-        try:
-            user32 = ctypes.windll.user32
-            ULONG_PTR = wintypes.WPARAM
+    """Check that the entire chord was accepted by Windows, with no replay."""
+    if not IS_WINDOWS:
+        return False
+    return _send_chord(ctypes.windll.user32)
 
-            class KEYBDINPUT(ctypes.Structure):
-                _fields_ = [
-                    ("wVk", wintypes.WORD),
-                    ("wScan", wintypes.WORD),
-                    ("dwFlags", wintypes.DWORD),
-                    ("time", wintypes.DWORD),
-                    ("dwExtraInfo", ULONG_PTR),
-                ]
 
-            class INPUT_UNION(ctypes.Union):
-                _fields_ = [("ki", KEYBDINPUT)]
+def _input_layout():
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [
+            ("vk", wintypes.WORD),
+            ("scan", wintypes.WORD),
+            ("flags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("extra", wintypes.WPARAM),
+        ]
 
-            class INPUT(ctypes.Structure):
-                _fields_ = [("type", wintypes.DWORD), ("union", INPUT_UNION)]
+    class MOUSEINPUT(ctypes.Structure):
+        _fields_ = [
+            ("x", wintypes.LONG),
+            ("y", wintypes.LONG),
+            ("data", wintypes.DWORD),
+            ("flags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("extra", wintypes.WPARAM),
+        ]
 
-            INPUT_KEYBOARD = 1
-            KEYEVENTF_KEYUP = 0x0002
-            VK_CONTROL = 0x11
-            VK_V = 0x56
+    class InputUnion(ctypes.Union):
+        _fields_ = [("keyboard", KEYBDINPUT), ("mouse", MOUSEINPUT)]
 
-            def key(vk: int, flags: int = 0) -> INPUT:
-                item = INPUT()
-                item.type = INPUT_KEYBOARD
-                item.union.ki = KEYBDINPUT(vk, 0, flags, 0, 0)
-                return item
+    class INPUT(ctypes.Structure):
+        _fields_ = [("type", wintypes.DWORD), ("value", InputUnion)]
 
-            inputs = (INPUT * 4)(
-                key(VK_CONTROL),
-                key(VK_V),
-                key(VK_V, KEYEVENTF_KEYUP),
-                key(VK_CONTROL, KEYEVENTF_KEYUP),
-            )
-            sent = user32.SendInput(4, ctypes.byref(inputs), ctypes.sizeof(INPUT))
-            if sent == 4:
-                return True
-        except Exception:
-            pass
+    return INPUT, KEYBDINPUT
 
-        try:
-            user32 = ctypes.windll.user32
-            VK_CONTROL = 0x11
-            VK_V = 0x56
-            KEYEVENTF_KEYUP = 0x0002
-            user32.keybd_event(VK_CONTROL, 0, 0, 0)
-            time.sleep(0.025)
-            user32.keybd_event(VK_V, 0, 0, 0)
-            time.sleep(0.025)
-            user32.keybd_event(VK_V, 0, KEYEVENTF_KEYUP, 0)
-            time.sleep(0.025)
-            user32.keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, 0)
-            return True
-        except Exception:
-            pass
 
-    if pyautogui is not None:
-        pyautogui.hotkey("ctrl", "v")
-        return True
-    return False
+_INPUT, _KEY = _input_layout()
+
+
+def send_unicode(text, expected_target):
+    """Type a short, single-line fragment. Never turn speech into shortcut keys."""
+    if not IS_WINDOWS or not text or len(text) > 1024 or any(ord(ch) < 32 or ord(ch) == 127 for ch in text):
+        return False
+    data = text.encode("utf-16-le")
+    codes = (ctypes.c_uint16 * (len(data) // 2)).from_buffer_copy(data)
+    events = (_INPUT * (len(codes) * 2))()
+    for i, unit in enumerate(codes):
+        for release in (0, 1):
+            item = events[2 * i + release]
+            item.type = 1
+            item.value.keyboard = _KEY(0, unit, 4 | (2 if release else 0), 0, 0)
+    if modifiers_pressed() or not expected_target or get_paste_target() != expected_target:
+        return False
+    send = ctypes.windll.user32.SendInput
+    send.argtypes = [wintypes.UINT, ctypes.POINTER(_INPUT), ctypes.c_int]
+    send.restype = wintypes.UINT
+    return send(len(events), events, ctypes.sizeof(_INPUT)) == len(events)
+
+
+def _send_chord(user32):
+    INPUT, KEYBDINPUT = _INPUT, _KEY
+
+    def key(vk, up=False):
+        item = INPUT()
+        item.type = 1
+        item.value.keyboard = KEYBDINPUT(vk, 0, 2 if up else 0, 0, 0)
+        return item
+
+    if any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in (0x10, 0x11, 0x12, 0x5B, 0x5C)):
+        return False
+    send = user32.SendInput
+    send.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+    send.restype = wintypes.UINT
+    ctrl, v = 0x11, 0x56
+    inputs = (INPUT * 4)(key(ctrl), key(v), key(v, True), key(ctrl, True))
+    sent = send(4, inputs, ctypes.sizeof(INPUT))
+    if 0 < sent < 4:
+        release = [key(v, True), key(ctrl, True)] if sent == 2 else [key(ctrl, True)]
+        send(len(release), (INPUT * len(release))(*release), ctypes.sizeof(INPUT))
+    return sent == 4
+
+
+def application_name(target):
+    """Only the executable base name. Never read or persist window captions."""
+    import os
+
+    if not IS_WINDOWS or not target or not target.foreground_hwnd or not target.focus_hwnd:
+        return ""
+    pid = wintypes.DWORD()
+    ctypes.windll.user32.GetWindowThreadProcessId(wintypes.HWND(target.foreground_hwnd), ctypes.byref(pid))
+    if not pid.value or pid.value == os.getpid():
+        return ""
+    kernel = ctypes.windll.kernel32
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    handle = kernel.OpenProcess(0x1000, False, pid.value)
+    if not handle:
+        return ""
+    try:
+        size = wintypes.DWORD(32768)
+        path = ctypes.create_unicode_buffer(size.value)
+        if kernel.QueryFullProcessImageNameW(wintypes.HANDLE(handle), 0, path, ctypes.byref(size)):
+            return os.path.basename(path.value)
+        return ""
+    finally:
+        kernel.CloseHandle(wintypes.HANDLE(handle))

@@ -1,0 +1,158 @@
+<div id="vf-design" lang="ru" aria-label="ZeTer VoiceFlow">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="vf-wave" viewBox="0 0 24 24"><path d="M2 10v4m4-8v13m4-17v19m4-14v10m4-13v15m4-9v4"/></symbol>
+      <symbol id="vf-mic" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="14" rx="4"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/></symbol>
+      <symbol id="vf-book" viewBox="0 0 24 24"><path d="M4 19V5a2.5 2.5 0 0 1 2.5-2.5H20V17H6.5a2.25 2.25 0 0 0 0 4.5H20M18.5 17v4M9 3v7l2.5-2 2.5 2V3"/></symbol>
+      <symbol id="vf-cmd" viewBox="0 0 24 24"><path d="M8.5 8.5H5.25a3.25 3.25 0 1 1 3.25-3.25V18.75a3.25 3.25 0 1 1-3.25-3.25h13.5A3.25 3.25 0 1 1 15.5 18.75V5.25a3.25 3.25 0 1 1 3.25 3.25Z"/></symbol>
+      <symbol id="vf-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.3"/><path d="m10 2-.7 2.4-2 .95-2.5-.55-2 3.6 1.8 1.8v3.6l-1.8 1.8 2 3.6 2.5-.55 2 .95L10 22h4l.7-2.4 2-.95 2.5.55 2-3.6-1.8-1.8v-3.6l1.8-1.8-2-3.6-2.5.55-2-.95L14 2z"/></symbol>
+      <symbol id="vf-theme-icon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9.3 9.3 0 1 0 10 10Z"/></symbol>
+      <symbol id="vf-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.5 1.5m12.6 12.6 1.5 1.5m0-15.6-1.5 1.5M5.7 18.3l-1.5 1.5"/></symbol>
+      <symbol id="vf-mini" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><rect x="12" y="11" width="7" height="6" rx="1"/><path d="m5 7 4 4m0-3v3H6"/></symbol>
+      <symbol id="vf-expand" viewBox="0 0 24 24"><path d="M4 10V4h6M4 4l6 6m10-6v6m-6-6h6l-6 6M4 14v6h6m-6 0 6-6m10 0v6h-6m6 0-6-6"/></symbol>
+      <symbol id="vf-target-icon" viewBox="0 0 24 24"><path d="M21 11V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h6M3 8h18m-9 4 3.2 10 2-4.5 4.8-2.2Z"/></symbol>
+      <symbol id="vf-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="vf-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c-5.5 5.2-5.5 13.8 0 19 5.5-5.2 5.5-13.8 0-19Z"/></symbol>
+      <symbol id="vf-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></symbol>
+      <symbol id="vf-shield" viewBox="0 0 24 24"><path d="M12 2c1 1 5 2.8 8 3.2V12c0 4-3.5 7.7-8 10-4.5-2.3-8-6-8-10V5.2C7 4.8 11 3 12 2Z"/><path d="m8.6 11.6 2.4 2.6 4.8-5.1"/></symbol>
+      <symbol id="vf-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+      <symbol id="vf-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+      <symbol id="vf-note" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="18" rx="2.5"/><path d="M8 2v4m8-4v4M8 11h8m-8 5h5"/></symbol>
+      <symbol id="vf-warn" viewBox="0 0 24 24"><path d="m10.2 4-8 14a2 2 0 0 0 1.7 3h16.2a2 2 0 0 0 1.7-3l-8-14a2 2 0 0 0-3.6 0ZM12 10v4m0 3v.1"/></symbol>
+    </defs>
+  </svg>
+  <div class="vf-window" id="vf-full">
+    <header class="vf-header">
+      <div class="vf-brand"><span class="vf-logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>ZeTer VoiceFlow</div>
+      <nav aria-label="Разделы ZeTer VoiceFlow">
+        <button data-view="dict" aria-pressed="true"><svg aria-hidden="true"><use href="#vf-wave"/></svg>Диктовка</button>
+        <button data-view="words" aria-pressed="false"><svg aria-hidden="true"><use href="#vf-book"/></svg>Словарь</button>
+        <button data-view="cmd" aria-pressed="false"><svg aria-hidden="true"><use href="#vf-cmd"/></svg>Команды</button>
+        <button data-view="history" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>История</button>
+        <button data-view="settings" aria-pressed="false"><svg aria-hidden="true"><use href="#vf-gear"/></svg>Настройки</button>
+      </nav>
+      <button id="vf-theme-btn" title="Сменить тему" aria-label="Сменить тему"><svg aria-hidden="true"><use href="#vf-theme-icon"/></svg></button>
+    </header>
+    <div id="vf-return" hidden>
+      <span class="vf-row"><span class="vf-dot"></span><span id="vf-rec-label"></span></span>
+      <button id="vf-back">К диктовке <svg aria-hidden="true"><use href="#vf-arrow"/></svg></button>
+    </div>
+    <section class="vf-main" data-pane="dict" aria-label="Диктовка">
+      <div class="vf-deck">
+        <div class="vf-spread">
+          <div class="vf-row vf-state" aria-live="polite">
+            <span class="vf-row"><span class="vf-dot"></span><strong id="vf-state">Готово</strong></span>
+            <span class="vf-row vf-target"><svg aria-hidden="true"><use href="#vf-target-icon"/></svg><span id="vf-target">Черновик</span></span>
+          </div>
+          <button id="vf-draft" class="vf-outline" hidden>Оставить в черновике</button>
+          <button id="vf-collapse" aria-label="Мини-панель"><svg aria-hidden="true"><use href="#vf-mini"/></svg><span>Мини-панель</span></button>
+        </div>
+        <div class="vf-track">
+          <div class="vf-time">00:00</div>
+          <div class="vf-signal" id="vf-big-wave" aria-hidden="true"></div>
+          <button id="vf-control"><span class="vf-square"></span><svg aria-hidden="true" hidden><use href="#vf-mic"/></svg><span>Стоп</span></button>
+        </div>
+        <div class="vf-spread vf-inputs">
+          <div class="vf-row vf-device-row">
+            <label class="vf-picker"><svg aria-hidden="true"><use href="#vf-mic"/></svg>
+              <select id="vf-mic-choice" aria-label="Микрофон"></select>
+              <svg aria-hidden="true"><use href="#vf-down"/></svg>
+            </label>
+            <label class="vf-picker"><svg aria-hidden="true"><use href="#vf-globe"/></svg>
+              <select id="vf-lang" aria-label="Язык"></select>
+              <svg aria-hidden="true"><use href="#vf-down"/></svg>
+            </label>
+          </div>
+          <span id="vf-level"></span>
+          <div class="vf-row vf-key"></div>
+        </div>
+      </div>
+      <div class="vf-alert" id="vf-problem" hidden>
+        <div><strong>Фразы для ручной вставки</strong><div id="vf-fragment"></div></div>
+      </div>
+      <div class="vf-editor">
+        <div class="vf-spread">
+          <div class="vf-choice" role="group" aria-label="Вид текста">
+            <button data-text="clean" aria-pressed="true">Готовый текст</button>
+            <button data-text="raw" aria-pressed="false">Исходный</button>
+            <button data-text="diff" aria-pressed="false">Правки</button>
+          </div>
+          <button id="vf-copy-btn" aria-label="Скопировать текст" class="vf-outline"><svg aria-hidden="true"><use href="#vf-copy"/></svg>Скопировать</button>
+        </div>
+        <div id="vf-search" class="tools" hidden>
+          <input id="vf-find" placeholder="Найти" aria-label="Найти"><input id="vf-replacement" placeholder="Заменить на" aria-label="Заменить на">
+          <button id="vf-next">Далее</button><button id="vf-replace">Заменить</button><button id="vf-all">Заменить всё</button>
+          <button id="vf-quit-search" aria-label="Закрыть поиск">×</button>
+        </div>
+        <textarea id="vf-transcript" class="vf-text" spellcheck="false" aria-label="Готовый текст" placeholder="Нажмите «Запись» для диктовки здесь. Для ввода в другое окно используйте горячую клавишу."></textarea>
+        <textarea id="vf-raw" class="vf-text" aria-label="Исходный текст" readonly hidden></textarea>
+        <div class="vf-text" id="vf-diff" hidden></div>
+        <div class="tools" id="vf-tools">
+          <select id="vf-mode" aria-label="Стиль текста"></select>
+          <button id="vf-rewrite" title="Заново обработать исходный текст">Обработать</button>
+          <button id="vf-ai" hidden>Локальный ИИ</button>
+          <button id="vf-undo" title="Отменить (Ctrl Z)" aria-label="Отменить">↶</button>
+          <button id="vf-redo" title="Повторить (Ctrl Y)" aria-label="Повторить">↷</button>
+          <button id="vf-open-search">Найти</button><span id="vf-count"></span>
+          <button id="vf-more" aria-label="Другие действия" aria-expanded="false">•••</button>
+        </div>
+        <div class="tools" id="vf-extras" hidden>
+          <button id="vf-export">Сохранить TXT</button><button id="vf-learn">Запомнить правку</button>
+          <button id="vf-restore">Вернуть прошлый текст</button><button id="vf-clear">Очистить</button>
+        </div>
+      </div>
+    </section>
+    <section class="vf-main vf-sub" data-pane="history" hidden>
+      <div class="vf-spread"><h2>История</h2><button id="vf-history-settings" class="vf-outline">Срок хранения</button></div>
+      <p class="hint" id="vf-privacy"></p>
+      <input id="vf-query" placeholder="Найти текст или приложение" aria-label="Поиск по истории" maxlength="500">
+      <div class="vf-list" id="vf-records"></div>
+      <div class="tools"><button id="vf-prev">Назад</button><button id="vf-forward">Далее</button></div>
+    </section>
+    <section class="vf-main vf-sub" data-pane="words" aria-label="Словарь" hidden>
+      <div class="vf-spread">
+        <h2>Личный словарь</h2>
+        <div class="vf-choice" role="group" aria-label="Раздел словаря">
+          <button data-group="terms" aria-pressed="true">Слова</button>
+          <button data-group="phrases" aria-pressed="false">Шаблоны</button>
+        </div>
+      </div>
+      <div id="vf-terms"><p>Названия и имена для распознавания через запятую</p>
+        <p class="hint">Whisper использует эти слова как подсказки. Для точной замены в GigaAM и Whisper добавьте правило «Написание на слух».</p>
+        <textarea id="vf-custom" rows="2" maxlength="8192" aria-label="Термины"></textarea>
+        <button class="vf-outline" id="vf-save-terms">Сохранить слова</button>
+      </div>
+      <div id="vf-map"></div>
+      <div class="vf-result"><div class="vf-caption">Проверить подстановку</div>
+        <input id="vf-try" placeholder="Введите фразу" maxlength="1000"><div id="vf-dict-test" aria-live="polite"></div></div>
+    </section>
+    <section class="vf-main vf-sub" data-pane="cmd" aria-label="Голосовые команды" hidden>
+      <div class="vf-spread"><h2>Голосовые команды</h2><span class="vf-row vf-colored"><svg aria-hidden="true"><use href="#vf-shield"/></svg>Проба без нажатия клавиш</span></div>
+      <p class="hint">В начале скажите «команда», затем нужное действие. Для переноса строки и знаков препинания это слово необязательно. Проверка здесь не отправляет текст и не нажимает клавиши.</p>
+      <div class="vf-list" id="vf-cmd-list"></div>
+      <input id="vf-command" placeholder="Введите команду для проверки" maxlength="1000">
+      <div class="vf-result"><div class="vf-caption">Что произойдёт</div><div id="vf-cmd-test" aria-live="polite"></div></div>
+      <label class="vf-switchrow"><input type="checkbox" id="vf-enabled" role="switch">Выполнять команды при вводе в другое окно</label>
+      <label class="vf-switchrow"><input type="checkbox" id="vf-guard" role="switch" checked>Требовать слово «команда» для действий клавишами, включая отправку и удаление</label>
+    </section>
+    <section class="vf-main vf-sub" data-pane="settings" aria-label="Настройки" hidden>
+      <h2>Настройки</h2>
+      <div class="vf-profiles" role="group" aria-label="Распознавание">
+        <button data-quality="0" aria-pressed="false"><strong>Быстрее</strong><span>base · для слабого ПК</span></button>
+        <button data-quality="1" aria-pressed="true"><strong>Баланс</strong><span>small · на каждый день</span></button>
+        <button data-quality="2" aria-pressed="false"><strong>Точнее</strong><span>medium · выше нагрузка</span></button>
+      </div>
+      <p class="hint" id="vf-effective"></p>
+      <div id="vf-speed-result" role="status" hidden></div>
+      <details id="vf-models"><summary>Модели распознавания</summary><div id="vf-catalog"></div></details>
+      <div id="vf-options"></div>
+      <div id="vf-apps"></div>
+    </section>
+    <div role="status" id="vf-feedback" hidden></div>
+    <dialog id="vf-dialog"></dialog>
+    <footer class="vf-foot vf-spread">
+      <span class="vf-row"><svg class="vf-colored" aria-hidden="true"><use href="#vf-shield"/></svg>Распознавание на этом ПК</span>
+      <button id="vf-engine" title="Открыть каталог моделей"></button>
+    </footer>
+  </div>
+</div>

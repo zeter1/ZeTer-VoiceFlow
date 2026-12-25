@@ -1,4 +1,4 @@
-# VoiceFlow — Realtime Pipeline, Worker Engine & Queue Contracts
+# ZeTer VoiceFlow — Realtime Pipeline, Worker Engine & Queue Contracts
 
 Карта для ChatGPT/Codex и разработчиков после Architecture 2.6. Открывай её перед изменениями пауз, noisy-room detection, frame cursor, realtime transcription context, worker cancellation, queue messages или session race behavior.
 
@@ -18,7 +18,7 @@ services/audio_analysis  core/realtime_policy
                 ↓
  HeadlessSessionController.transcribe_frames()
                 ↓
-     temporary WAV → LocalTranscriber
+     in-memory WAV → LocalTranscriber → Whisper / GigaAM
                 ↓
  cleanup/dedupe + raw/clean worker context
                 ↓
@@ -89,6 +89,9 @@ The engine imports no Tkinter and no Windows insertion/UI adapter.
 
 ### Frame cursor contract
 
+`AudioRecorder` keeps absolute frame indices while releasing consumed PCM. A detected input change records a cut. The worker finishes the previous span, resets recognition context and includes `first_frame` in the next result. The dispatcher compares it with `target_since_frame` before delivery. A result from before the change cannot execute actions or write to the newly selected field.
+
+
 This is a critical regression boundary.
 
 ```text
@@ -103,7 +106,7 @@ The old filtered-chunk bug came from retaining a bad/growing chunk indefinitely.
 
 ### Error and WAV cleanup contract
 
-`wav_path` starts as `None`. Cleanup happens only after a `SessionTranscript` has supplied a path.
+Production sends a WAV in memory and closes it in the session controller. For adapters returning a file, `wav_path` starts as `None`. Cleanup happens only after a `SessionTranscript` has supplied a path.
 
 Why: `transcribe_frames()` can throw before returning a transcript. Cleanup must preserve that original exception so logs and `StreamWarningPayload.error` report the real failure, not an `UnboundLocalError` from cleanup.
 
@@ -164,11 +167,13 @@ A current-session realtime result arriving after recorder stop is ignored unless
 ### Stop ordering
 
 Keep:
-`stop capture keeping frames → signal worker → discard buffered frames`.
+`stop capture keeping frames → signal worker → accept final results → DRAINED → discard buffered frames`.
 
 ### Cancellation responsiveness
 
-Production currently uses `STREAM_FINAL_CHUNK_ON_STOP=False`, so stop prioritizes repeat-hotkey responsiveness over an extra final inference.
+Production uses `STREAM_FINAL_CHUNK_ON_STOP=True`. The current worker processes only frames after its cursor. Hold and whole-phrase sessions wait for the stop signal before starting inference. Live dictation leaves the cursor at the first unprocessed frame. The matching DRAINED message completes finalization on the UI thread. A target lost at stop stays unavailable until the next session.
+
+See `tests/test_realtime_worker.py` for the two-batch cursor test and `tests/test_voiceflow_delivery.py` for focus changes at stop.
 
 ## Offline proof
 

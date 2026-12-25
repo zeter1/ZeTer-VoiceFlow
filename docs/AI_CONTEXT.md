@@ -1,4 +1,4 @@
-# VoiceFlow — карта проекта для ChatGPT/Codex
+# ZeTer VoiceFlow — карта проекта для ChatGPT/Codex
 
 Сначала прочитай ../AGENTS.md, затем только релевантный раздел этого файла и owner-модуль. Не перечитывай весь проект без причины.
 
@@ -87,7 +87,7 @@ dictation_text.txt = private dictated text; review before sharing.
 ## Build/release
 
 Normal source push: compile + offline unittest.
-[package] push/workflow_dispatch: install deps -> PyInstaller onedir -> VoiceFlow.exe --self-test -> ZIP/SHA-256 -> prerelease.
+[package] push/workflow_dispatch: install deps -> PyInstaller onedir -> ZeTer VoiceFlow.exe --self-test -> ZIP/SHA-256 -> prerelease.
 
 Green package CI does NOT prove a real microphone, a downloaded Whisper model, user CUDA, global desktop hotkeys, tray behavior or insertion into arbitrary third-party windows. Mark those NOT VERIFIED without runtime evidence.
 

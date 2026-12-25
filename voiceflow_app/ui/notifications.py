@@ -1,314 +1,165 @@
-"""Non-blocking notification UI manager."""
-
-from __future__ import annotations
+"""Floating meter. A native tool window keeps the external caret active."""
 
 import ctypes
+from ctypes import wintypes
 import tkinter as tk
-from typing import Callable, Optional
 
-from ..config import IS_WINDOWS
-from ..diagnostics import log_category, log_exception, log_info
+from PIL import Image, ImageDraw, ImageFont, ImageTk
 
 
 class NotificationManager:
-    """Small no-activate toast notification for recording/transcription states."""
-
-    COLORS = {
-        "idle": ("#111827", "#F9FAFB"),
-        "recording": ("#B91C1C", "#FFFFFF"),
-        "stopped": ("#374151", "#FFFFFF"),
-        "processing": ("#1D4ED8", "#FFFFFF"),
-        "success": ("#047857", "#FFFFFF"),
-        "warning": ("#92400E", "#FFFFFF"),
-        "error": ("#991B1B", "#FFFFFF"),
-    }
-
-    def __init__(self, root: tk.Tk):
+    def __init__(self, root):
         self.root = root
-        self.window: Optional[tk.Toplevel] = None
-        self.label: Optional[tk.Label] = None
-        self.after_id: Optional[str] = None
-        self._last_kind = "idle"
-        self.manual_position: Optional[tuple[int, int]] = None
-        self.on_position_changed: Optional[Callable[[Optional[tuple[int, int]]], None]] = None
-        self._drag_pointer_start: Optional[tuple[int, int]] = None
-        self._drag_window_start: Optional[tuple[int, int]] = None
-        self._dragging = False
+        self.window = self.drag = self.photo = None
+        self.on_position_changed = self.on_open = self.on_stop = None
+        self.wave = [0.0] * 26
+        self.visible = False
+        self.fonts = {}
+        self.last_state = None
 
-    def show(
-        self,
-        message: str,
-        kind: str = "idle",
-        duration_ms: Optional[int] = 2200,
-        force_recreate: bool = False,
-    ) -> None:
-        self._last_kind = kind
-        bg, fg = self.COLORS.get(kind, self.COLORS["idle"])
-
-        if force_recreate and self.window is not None:
-            try:
-                self.window.destroy()
-            except Exception:
-                pass
-            self.window = None
-            self.label = None
-
-        if self.window is None or not self.window.winfo_exists():
-            self.window = tk.Toplevel(self.root)
-            self.window.overrideredirect(True)
-            self.window.attributes("-topmost", True)
-            try:
-                self.window.attributes("-alpha", 0.96)
-            except Exception:
-                pass
-
-            frame = tk.Frame(self.window, bg=bg, padx=18, pady=12)
-            frame.pack(fill=tk.BOTH, expand=True)
-            self.label = tk.Label(
-                frame,
-                text=message,
-                bg=bg,
-                fg=fg,
-                font=("Segoe UI", 11, "bold"),
-                justify="left",
-                anchor="w",
-            )
-            self.label.pack(fill=tk.BOTH, expand=True)
-            self._bind_drag_handlers(self.window)
-            self._bind_drag_handlers(frame)
-            self._bind_drag_handlers(self.label)
-            if not self._dragging:
-                self._position_window()
-            self._make_no_activate_on_windows()
-            self._show_no_activate()
-        else:
-            assert self.label is not None
-            parent = self.label.master
-            parent.configure(bg=bg)
-            self.label.configure(text=message, bg=bg, fg=fg)
-            # During a drag the timer updates this notification every second.
-            # Do not reposition the toast while the mouse is dragging it, or
-            # the window can jump back and feel impossible to move.
-            if not self._dragging:
-                self._position_window()
-            self._show_no_activate()
-
-        if self.after_id is not None:
-            try:
-                self.root.after_cancel(self.after_id)
-            except Exception:
-                pass
-            self.after_id = None
-
-        if duration_ms is not None:
-            self.after_id = self.root.after(duration_ms, self.hide)
-        log_category(
-            "notifications",
-            "shown",
-            kind=kind,
-            duration_ms=duration_ms,
-            message=message,
-            manual_position=self.manual_position,
-            force_recreate=force_recreate,
+    def _create(self):
+        window = self.window = tk.Toplevel(self.root, takefocus=False)
+        window.withdraw()
+        window.overrideredirect(True)
+        window.configure(bg="#010203")
+        window.attributes("-transparentcolor", "#010203")
+        self.canvas = tk.Label(
+            window, bg="#010203", bd=0, highlightthickness=0, cursor="hand2", takefocus=False
         )
+        self.canvas.pack()
+        self.canvas.bind("<ButtonPress-1>", self.press)
+        self.canvas.bind("<B1-Motion>", self.move)
+        self.canvas.bind("<ButtonRelease-1>", self.release)
+        self.canvas.bind("<Button-3>", lambda e: self.on_open())
+        window.update_idletasks()
+        self.user = ctypes.windll.user32
+        self.user.GetAncestor.restype = wintypes.HWND
+        self.hwnd = wintypes.HWND(self.user.GetAncestor(wintypes.HWND(window.winfo_id()), 2))
+        style = self.user.GetWindowLongW(self.hwnd, -20)
+        self.user.SetWindowLongW(self.hwnd, -20, style | 0x08000000 | 0x80)
+        self.scale = max(1.0, window.winfo_fpixels("1i") / 96)
 
-    def hide(self) -> None:
-        self.after_id = None
-        if self.window is not None and self.window.winfo_exists():
-            try:
-                self.window.withdraw()
-                log_category("notifications", "hidden", kind=self._last_kind)
-            except Exception:
-                pass
+    def position(self, x, y):
+        metric = self.user.GetSystemMetrics
+        left, top = metric(76), metric(77)
+        right, bottom = left + metric(78), top + metric(79)
+        if x is None or y is None or not self.user.MonitorFromPoint(wintypes.POINT(x + 25, y + 25), 0):
+            x = (self.root.winfo_screenwidth() - self.width) // 2
+            y = self.root.winfo_screenheight() - self.height - 100
+        x = max(left, min(x, right - self.width))
+        y = max(top, min(y, bottom - self.height))
+        if x - left < 20:
+            x = left
+        if right - x - self.width < 20:
+            x = right - self.width
+        if y - top < 20:
+            y = top
+        if bottom - y - self.height < 20:
+            y = bottom - self.height
+        self.x, self.y = x, y
+        self.user.SetWindowPos(self.hwnd, -1 if self.pin else -2, x, y, self.width, self.height, 0x10 | 0x40)
 
-    def destroy(self) -> None:
-        if self.after_id is not None:
-            try:
-                self.root.after_cancel(self.after_id)
-            except Exception:
-                pass
-            self.after_id = None
-        if self.window is not None:
-            try:
-                self.window.destroy()
-            except Exception:
-                pass
-            self.window = None
-            self.label = None
+    def press(self, e):
+        self.drag = (e.x_root, e.y_root, self.x, self.y, e.x / self.scale)
+        self.moved = False
 
-    def _position_window(self) -> None:
-        if self.window is None:
+    def move(self, e):
+        if not self.drag:
             return
-        if self._dragging:
+        x, y, left, top, _ = self.drag
+        if abs(e.x_root - x) + abs(e.y_root - y) > 4:
+            self.moved = True
+            self.position(left + e.x_root - x, top + e.y_root - y)
+
+    def release(self, e):
+        if not self.drag:
             return
-        self.window.update_idletasks()
-        width = max(360, self.window.winfo_reqwidth())
-        height = max(70, self.window.winfo_reqheight())
-        if self.manual_position is not None:
-            x, y = self.manual_position
+        x = self.drag[-1]
+        self.drag = None
+        if self.moved:
+            self.on_position_changed(self.x, self.y)
+        elif self.last_state["recording"] and self.size != "mini" and 304 <= x <= 353:
+            self.on_stop()
         else:
-            screen_w = self.root.winfo_screenwidth()
-            screen_h = self.root.winfo_screenheight()
-            x = max(20, screen_w - width - 28)
-            y = max(20, screen_h - height - 72)
-        self.window.geometry(f"{width}x{height}{self._format_geometry_position(x, y)}")
+            self.on_open()
 
-    def _format_geometry_position(self, x: int, y: int) -> str:
-        return f"{int(x):+d}{int(y):+d}"
+    def render(self, state, text, settings):
+        if not self.window:
+            self._create()
+        warning = state["problem"] or state.get("pending")
+        new_size = "wide" if warning else settings.panel_size
+        signature = (new_size, settings.panel_opacity, settings.pinned)
+        if signature != getattr(self, "signature", None):
+            self.hide()
+            self.signature = signature
+        self.size = new_size
+        self.last_state = state
+        w, h = (186, 46) if self.size == "mini" else (410, 94 if self.size == "wide" else 58)
+        self.width, self.height = round(w * self.scale), round(h * self.scale)
+        scale = 2
+        image = Image.new("RGB", (w * scale, h * scale), "#010203")
+        art = ImageDraw.Draw(image)
 
-    def reset_manual_position_if_mostly_offscreen(self, min_visible_width: int = 10, min_visible_height: int = 10) -> None:
-        """Keep a manually dragged toast position unless it is fully unreachable.
+        def rect(x, y, r, b, rad, color):
+            art.rounded_rectangle((x * 2, y * 2, r * 2, b * 2), radius=rad * 2, fill=color)
 
-        Older builds reset the position when the toast was close to the screen
-        edge/taskbar. That made the recording notification jump back while the
-        user was dictating. Now a dragged position is respected; we only clamp
-        it if almost the whole toast is outside the visible screen. Double-click
-        the toast to intentionally reset it to the default corner.
-        """
-        if self.manual_position is None:
-            return
-        try:
-            x, y = self.manual_position
-            if self.window is not None and self.window.winfo_exists():
-                self.window.update_idletasks()
-                width = max(360, self.window.winfo_reqwidth())
-                height = max(70, self.window.winfo_reqheight())
+        def label(x, y, value, size=14, color="#effaff"):
+            if size not in self.fonts:
+                try:
+                    self.fonts[size] = ImageFont.truetype("seguisb.ttf", size * 2)
+                except OSError:
+                    self.fonts[size] = ImageFont.load_default(size=size * 2)
+            art.text((x * 2, y * 2), value, font=self.fonts[size], fill=color, anchor="lm")
+
+        rect(0, 0, w - 1, h - 1, 22, "#263f54")
+        rect(1, 1, w - 2, h - 2, 21, "#12293a")
+        mini = self.size == "mini"
+        cy = 23 if mini else 29
+        color = "#ffbc60" if warning or state["paused"] else "#ff756e" if state["recording"] else "#4ce9c6"
+        rect(18, cy - 8, 34, cy + 8, 8, "#3d4953")
+        rect(21, cy - 5, 31, cy + 5, 5, color)
+        if not state["recording"]:
+            self.wave = [0.0] * 26
+        self.wave = self.wave[1:] + [state["level"]]
+        for i, v in enumerate(self.wave):
+            x = (45 if mini else 98) + 5 * i
+            a = 1 + int(min(13, 20 * v**0.5))
+            rect(x, cy - a, x + 3, cy + a, 1.5, (75 + i, 232 - 2 * i, 198 + 2 * i))
+        if not mini:
+            label(43, cy, state["clock"], 15)
+            name = "Проверьте" if warning else state["target"].split(" · ")[-1].removesuffix(".exe")
+            label(236, cy, name[:8] + ("…" if len(name) > 8 else ""), 13)
+            rect(309, 12, 343, 46, 11, "#f8ffff")
+            if state["recording"]:
+                rect(319, 22, 333, 36, 3, "#f34d48")
             else:
-                width = 360
-                height = 70
-            screen_w = self.root.winfo_screenwidth()
-            screen_h = self.root.winfo_screenheight()
-            visible_w = max(0, min(x + width, screen_w) - max(x, 0))
-            visible_h = max(0, min(y + height, screen_h) - max(y, 0))
-            if visible_w < min_visible_width or visible_h < min_visible_height:
-                new_x = min(max(x, -(width - min_visible_width)), max(0, screen_w - min_visible_width))
-                new_y = min(max(y, -(height - min_visible_height)), max(0, screen_h - min_visible_height))
-                self.manual_position = (int(new_x), int(new_y))
-                log_info(
-                    "Notification manual position clamped because it was nearly offscreen",
-                    old_x=x,
-                    old_y=y,
-                    new_x=new_x,
-                    new_y=new_y,
-                    width=width,
-                    height=height,
-                    visible_width=visible_w,
-                    visible_height=visible_h,
-                )
-                self._emit_position_changed()
-        except Exception as exc:
-            log_exception("Could not validate notification position", exc)
-
-    def _emit_position_changed(self) -> None:
-        callback = self.on_position_changed
-        if callback is None:
-            return
-        try:
-            callback(self.manual_position)
-        except Exception as exc:
-            log_exception("Notification position callback failed", exc, manual_position=self.manual_position)
-
-    def _bind_drag_handlers(self, widget: tk.Widget) -> None:
-        widget.bind("<ButtonPress-1>", self._start_drag, add="+")
-        widget.bind("<B1-Motion>", self._drag_to, add="+")
-        widget.bind("<ButtonRelease-1>", self._finish_drag, add="+")
-        widget.bind("<Double-Button-1>", self._reset_manual_position, add="+")
-
-    def _start_drag(self, event: tk.Event) -> str:
-        if self.window is None or not self.window.winfo_exists():
-            return "break"
-        self._dragging = True
-        self._drag_pointer_start = (int(event.x_root), int(event.y_root))
-        self._drag_window_start = (self.window.winfo_x(), self.window.winfo_y())
-        try:
-            self._show_no_activate()
-        except Exception:
-            pass
-        return "break"
-
-    def _drag_to(self, event: tk.Event) -> str:
-        if (
-            self.window is None
-            or not self.window.winfo_exists()
-            or self._drag_pointer_start is None
-            or self._drag_window_start is None
-        ):
-            return "break"
-        pointer_x, pointer_y = self._drag_pointer_start
-        window_x, window_y = self._drag_window_start
-        new_x = window_x + int(event.x_root) - pointer_x
-        new_y = window_y + int(event.y_root) - pointer_y
-        self.manual_position = (new_x, new_y)
-        self.window.geometry(self._format_geometry_position(new_x, new_y))
-        return "break"
-
-    def _finish_drag(self, event: tk.Event) -> str:
-        if self.window is not None and self.window.winfo_exists():
-            self.manual_position = (self.window.winfo_x(), self.window.winfo_y())
-            log_info("Notification position changed", x=self.manual_position[0], y=self.manual_position[1])
-            self._emit_position_changed()
-        self._dragging = False
-        self._drag_pointer_start = None
-        self._drag_window_start = None
-        return "break"
-
-    def _reset_manual_position(self, event: tk.Event) -> str:
-        self.manual_position = None
-        self._dragging = False
-        self._drag_pointer_start = None
-        self._drag_window_start = None
-        self._position_window()
-        log_info("Notification position reset")
-        self._emit_position_changed()
-        return "break"
-
-    def _show_no_activate(self) -> None:
-        if self.window is None or not self.window.winfo_exists():
-            return
-        try:
-            self._make_no_activate_on_windows()
-            if IS_WINDOWS:
-                self.window.update_idletasks()
-                hwnd = int(self.window.winfo_id())
-                user32 = ctypes.windll.user32
-                SW_SHOWNOACTIVATE = 4
-                HWND_TOPMOST = -1
-                SWP_NOSIZE = 0x0001
-                SWP_NOMOVE = 0x0002
-                SWP_NOACTIVATE = 0x0010
-                SWP_SHOWWINDOW = 0x0040
-                user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE)
-                user32.SetWindowPos(
-                    hwnd,
-                    HWND_TOPMOST,
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                )
-            else:
-                self.window.deiconify()
-                self.window.lift()
-        except Exception:
-            try:
-                self.window.deiconify()
-            except Exception:
-                pass
-
-    def _make_no_activate_on_windows(self) -> None:
-        if not IS_WINDOWS or self.window is None:
-            return
-        try:
+                label(320, 29, "✓", 15, "#007466")
+            label(366, cy, "↗", 19)
+            if h > 60:
+                caption = " ".join(text.split())[-41:] or "Последняя фраза появится здесь"
+                if warning:
+                    caption = state["problem"][:41] or "Откройте окно, чтобы скопировать фразу"
+                label(20, 69, caption, 14, "#ffca82" if warning else "#c0dfea")
+        img = image.resize((self.width, self.height), Image.Resampling.LANCZOS)
+        self.photo = ImageTk.PhotoImage(img, master=self.window)
+        self.canvas.configure(image=self.photo)
+        if not self.visible:
+            self.pin = settings.pinned
+            self.window.attributes("-alpha", settings.panel_opacity / 100)
+            self.window.geometry(f"{self.width}x{self.height}")
             self.window.update_idletasks()
-            hwnd = int(self.window.winfo_id())
-            user32 = ctypes.windll.user32
-            GWL_EXSTYLE = -20
-            WS_EX_NOACTIVATE = 0x08000000
-            WS_EX_TOOLWINDOW = 0x00000080
-            get_style = getattr(user32, "GetWindowLongPtrW", user32.GetWindowLongW)
-            set_style = getattr(user32, "SetWindowLongPtrW", user32.SetWindowLongW)
-            style = int(get_style(hwnd, GWL_EXSTYLE))
-            set_style(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)
-        except Exception:
-            pass
+            self.window.deiconify()
+            self.window.update_idletasks()
+            self.position(settings.notification_x, settings.notification_y)
+            self.visible = True
+
+    def hide(self):
+        if self.visible:
+            self.window.withdraw()
+            self.visible = False
+            self.drag = None
+
+    def destroy(self):
+        if self.window:
+            self.window.destroy()
+            self.window = None

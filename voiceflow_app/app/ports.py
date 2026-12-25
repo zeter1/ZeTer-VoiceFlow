@@ -14,39 +14,22 @@ Position = Optional[tuple[int, int]]
 
 
 class NotificationPort(Protocol):
-    _last_kind: str
-    manual_position: Position
-    on_position_changed: Optional[Callable[[Position], None]]
+    on_position_changed: Optional[Callable[[Optional[int], Optional[int]], None]]
+    on_open: Callable[[], None]
+    on_stop: Callable[[], None]
 
-    def show(
-        self,
-        message: str,
-        kind: str = "idle",
-        duration_ms: Optional[int] = 2200,
-        force_recreate: bool = False,
-    ) -> None:
-        ...
-
-    def hide(self) -> None:
-        ...
-
-    def destroy(self) -> None:
-        ...
-
-    def reset_manual_position_if_mostly_offscreen(self) -> None:
-        ...
+    def render(self, state, text, settings) -> None: ...
+    def hide(self) -> None: ...
+    def destroy(self) -> None: ...
 
 
 class TrayPort(Protocol):
     @property
-    def available(self) -> bool:
-        ...
+    def available(self) -> bool: ...
 
-    def start(self) -> bool:
-        ...
+    def start(self) -> bool: ...
 
-    def stop(self) -> None:
-        ...
+    def stop(self) -> None: ...
 
 
 NotificationFactory = Callable[[object], NotificationPort]
@@ -63,10 +46,8 @@ class DeliveryResult:
 
 
 class TextInsertionPort(Protocol):
-    def paste_current(self, text: str) -> DeliveryResult:
-        ...
+    def paste_current(self, text: str) -> DeliveryResult: ...
 
 
 class VoiceActionPort(Protocol):
-    def execute(self, command: dict[str, object]) -> DeliveryResult:
-        ...
+    def execute(self, command: dict[str, object]) -> DeliveryResult: ...

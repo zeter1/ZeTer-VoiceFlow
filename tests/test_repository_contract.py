@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import re
 from pathlib import Path
 import unittest
 
@@ -306,11 +307,11 @@ class RepositoryContractTests(unittest.TestCase):
 
     def test_core_local_speech_dependencies_are_declared(self) -> None:
         requirements = {
-            line.strip().lower()
+            re.split(r"[<>=~!]", line.strip().lower(), maxsplit=1)[0].strip()
             for line in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
             if line.strip() and not line.lstrip().startswith("#")
         }
-        for dependency in {"faster-whisper", "sounddevice", "numpy"}:
+        for dependency in {"faster-whisper", "sounddevice", "numpy", "pythonnet", "pywebview"}:
             self.assertIn(dependency, requirements)
 
     def test_ai_navigation_documentation_is_present(self) -> None:

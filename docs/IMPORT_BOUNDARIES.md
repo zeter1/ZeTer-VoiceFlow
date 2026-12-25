@@ -1,4 +1,4 @@
-# VoiceFlow — Import Boundaries
+# ZeTer VoiceFlow — Import Boundaries
 
 Эта карта предназначена прежде всего для ChatGPT/Codex и code review. Она показывает canonical owner каждой зависимости и не даёт архитектуре снова превратиться в скрытый wildcard/facade graph.
 

@@ -1,4 +1,4 @@
-# VoiceFlow — Realtime Text Commit & Exact Insertion Plan
+# ZeTer VoiceFlow — Realtime Text Commit & Exact Insertion Plan
 
 Architecture 2.7 map for ChatGPT/Codex and developers. Read this before changing realtime cleanup, duplicate suppression, punctuation, raw-vs-cleaned insertion or trailing voice commands.
 
@@ -6,7 +6,7 @@ Architecture 2.7 map for ChatGPT/Codex and developers. Read this before changing
 
 Recognition output is not yet the text that should be pasted.
 
-Between Whisper and Windows insertion VoiceFlow must decide:
+Between Whisper and Windows insertion ZeTer VoiceFlow must decide:
 - whether the text is usable;
 - how LocalTextCleaner should process it;
 - whether an open/ellipsis chunk must lose temporary punctuation;

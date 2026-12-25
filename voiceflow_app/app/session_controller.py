@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from io import BytesIO
 import re
 from typing import Optional
 
@@ -59,7 +60,7 @@ class SessionTranscriptionRequest:
 @dataclass(frozen=True)
 class SessionTranscript:
     session_id: int
-    wav_path: Path
+    wav_path: Path | BytesIO
     raw_text: str
     cleaned_text: str
 
@@ -198,9 +199,7 @@ class HeadlessSessionController:
         if not normalized:
             return self._committed_text
         self._committed_text = (
-            f"{self._committed_text} {normalized}".strip()
-            if self._committed_text
-            else normalized
+            f"{self._committed_text} {normalized}".strip() if self._committed_text else normalized
         )
         self._inserted_any = True
         return self._committed_text
@@ -217,27 +216,32 @@ class HeadlessSessionController:
         if wav_path is None:
             return None
 
-        raw = self.transcriber.transcribe(
-            wav_path,
-            request.language,
-            model_name=request.model_name,
-            quality=request.quality,
-            custom_terms=request.custom_terms,
-            use_vad_filter=request.use_vad_filter,
-            context_text=request.context_text,
-            device=request.device,
-            compute_type=request.compute_type,
-            streaming=request.streaming,
-        )
-        cleaned = raw
-        if request.clean_output:
-            cleaned = self.cleaner.clean(
-                raw,
-                request.clean_mode,
+        try:
+            raw = self.transcriber.transcribe(
+                wav_path,
                 request.language,
+                model_name=request.model_name,
+                quality=request.quality,
                 custom_terms=request.custom_terms,
-                deep_grammar=request.deep_grammar,
+                use_vad_filter=request.use_vad_filter,
+                context_text=request.context_text,
+                device=request.device,
+                compute_type=request.compute_type,
+                streaming=request.streaming,
             )
+            cleaned = raw
+            if request.clean_output:
+                cleaned = self.cleaner.clean(
+                    raw,
+                    request.clean_mode,
+                    request.language,
+                    custom_terms=request.custom_terms,
+                    deep_grammar=request.deep_grammar,
+                )
+        except BaseException:
+            if isinstance(wav_path, BytesIO):
+                wav_path.close()
+            raise
         return SessionTranscript(
             session_id=self._session_id if session_id is None else session_id,
             wav_path=wav_path,

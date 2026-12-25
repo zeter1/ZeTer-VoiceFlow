@@ -218,6 +218,22 @@ class RealtimeWorkerEngineTests(unittest.TestCase):
         self.assertEqual(recorder.requested_indices, [0, 0])
         self.assertEqual(snapshot.last_frame_index, 6)
 
+    def test_stop_flushes_only_unprocessed_tail(self):
+        first, tail = object(), object()
+        engine, recorder, session, messages, _reset = self.make_engine(
+            batches=[([first], 3, 16000), ([tail], 6, 16000)],
+            outcomes=["Привет", "Как дела"],
+            stats=[good_stats(), good_stats()],
+            final_chunk_on_stop=True,
+        )
+        snapshot = engine.run(ScriptedStopEvent([False, True]))
+        self.assertEqual(snapshot.last_frame_index, 6)
+        self.assertEqual(recorder.requested_indices, [0, 3])
+        self.assertEqual([call[0] for call in session.calls], [[first], [tail]])
+        results = [coerce_worker_message(messages.get_nowait()).payload for _ in range(2)]
+        self.assertEqual([(r.raw, r.is_final) for r in results], [("Привет", False), ("Как дела", True)])
+        self.assertTrue(messages.empty())
+
     def test_stop_cancellation_skips_final_transcription(self):
         engine, recorder, session, messages, _reset = self.make_engine(
             batches=[([object()], 4, 16000)],

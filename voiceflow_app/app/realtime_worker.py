@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from io import BytesIO
 import re
 import time
 from typing import Callable, Optional, Protocol
@@ -19,7 +20,7 @@ from ..core.realtime_policy import (
     should_process_final_chunk,
 )
 from ..diagnostics import log_dictation_text, log_exception, log_info
-from ..services.audio_analysis import stream_audio_stats
+from ..services.audio_analysis import quiet_boundary, stream_audio_stats
 from ..services.contracts import AudioRecorderContract
 from ..voice_commands import split_trailing_voice_control_command
 from ..worker_messages import (
@@ -172,6 +173,13 @@ class RealtimeWorkerEngine:
                 self.last_frame_index = int(new_index)
             return
 
+        if decision.forced_commit and not decision.has_pause and self.audio_stats is stream_audio_stats:
+            cut = quiet_boundary(frames, sample_rate)
+            if cut < len(frames):
+                new_index -= len(frames) - cut
+                frames = frames[:cut]
+                stats = self.audio_stats(frames, sample_rate)
+
         duration = float(stats["duration"])
         pause_seconds = decision.pause_seconds
         sentence_pause = decision.sentence_pause
@@ -200,7 +208,7 @@ class RealtimeWorkerEngine:
                 decision_reason=decision.reason,
             )
 
-        wav_path: Optional[Path] = None
+        wav_path: Optional[Path | BytesIO] = None
         try:
             transcript = self.session_controller.transcribe_frames(
                 frames,
@@ -216,9 +224,9 @@ class RealtimeWorkerEngine:
             transcribed_raw = transcript.raw_text
             raw_text_for_end = (transcribed_raw or "").strip()
             raw_had_ellipsis = bool(re.search(r"(?:\.{2,}|…)[\s.!?…]*$", raw_text_for_end))
-            whisper_sentence_end = bool(
-                re.search(r"[.!?][\"'»\)\]]*$", raw_text_for_end)
-            ) and not raw_had_ellipsis
+            whisper_sentence_end = (
+                bool(re.search(r"[.!?][\"'»\)\]]*$", raw_text_for_end)) and not raw_had_ellipsis
+            )
             keep_sentence_end = bool(is_final or sentence_pause or whisper_sentence_end)
             raw, cleaned = self.clean_chunk(transcribed_raw, keep_sentence_end)
 
@@ -229,7 +237,6 @@ class RealtimeWorkerEngine:
                     session_id=self.config.session_id,
                     origin=self.config.origin,
                     mode=self.config.mode,
-                    raw_text=transcribed_raw,
                     reason="bad_or_empty_stream_text",
                     model=self.config.model_name,
                     language=self.config.language,
@@ -259,7 +266,6 @@ class RealtimeWorkerEngine:
                 log_info(
                     "Realtime chunk filtered as hallucination/noise",
                     session_id=self.config.session_id,
-                    raw_text=transcribed_raw,
                     retain_audio_for_retry=False,
                     bad_filtered_streak=self.bad_filtered_streak,
                     duration=round(duration, 3),
@@ -285,15 +291,17 @@ class RealtimeWorkerEngine:
                 if clean_context_command is None:
                     clean_context_delta = clean_delta
                 if raw_context_delta:
-                    self.committed_raw_context = (
-                        self.committed_raw_context + " " + raw_context_delta
-                    ).strip()
+                    self.committed_raw_context = (self.committed_raw_context + " " + raw_context_delta).strip()[
+                        -1000:
+                    ]
                 if clean_context_delta:
                     self.committed_clean_context = (
                         self.committed_clean_context + " " + clean_context_delta
-                    ).strip()
+                    ).strip()[-1000:]
 
                 commit_meta = {
+                    "first_frame": self.last_frame_index,
+                    "end_frame": int(new_index),
                     "pause_seconds": pause_seconds,
                     "trailing_silence": float(stats.get("trailing_silence", 0.0)),
                     "speech_trailing_silence": float(stats.get("speech_trailing_silence", 0.0)),
@@ -310,9 +318,6 @@ class RealtimeWorkerEngine:
                     session_id=self.config.session_id,
                     origin=self.config.origin,
                     mode=self.config.mode,
-                    raw_text=raw_delta,
-                    cleaned_text=clean_delta,
-                    full_clean_context=self.committed_clean_context[-1200:],
                     model=self.config.model_name,
                     language=self.config.language,
                     device=self.config.inference_device,
@@ -353,9 +358,35 @@ class RealtimeWorkerEngine:
         finally:
             if wav_path is not None:
                 try:
-                    wav_path.unlink(missing_ok=True)
+                    if hasattr(wav_path, "close"):
+                        wav_path.close()
+                    else:
+                        wav_path.unlink(missing_ok=True)
                 except Exception:
                     pass
+
+    def _consume_available(self, *, final=False):
+        while True:
+            start = self.last_frame_index
+            frames, end, rate = self.recorder.get_frames_since(start)
+            boundary = getattr(self.recorder, "split_at_change", None)
+            cut = boundary(start, end) if boundary else None
+            if cut is not None:
+                frames = frames[: cut - start]
+            self.process_frames(
+                frames, cut if cut is not None else end, rate, is_final=final or cut is not None
+            )
+            if self.last_frame_index <= start:
+                return
+            release = getattr(self.recorder, "release_before", None)
+            if release:
+                release(self.last_frame_index)
+            if cut is None:
+                return
+            # The next window must not inherit a previous field's prompt or dedupe state.
+            self.committed_raw_context = self.committed_clean_context = ""
+            if cut >= end:
+                return
 
     def run(self, stop_event: WaitEvent) -> RealtimeWorkerSnapshot:
         timing = self.config.timing
@@ -378,8 +409,7 @@ class RealtimeWorkerEngine:
                 break
             try:
                 self._reset_context_if_requested()
-                frames, new_index, sample_rate = self.recorder.get_frames_since(self.last_frame_index)
-                self.process_frames(frames, new_index, sample_rate, is_final=False)
+                self._consume_available()
             except BaseException as exc:
                 log_exception(
                     "Realtime streaming chunk failed",
@@ -417,8 +447,7 @@ class RealtimeWorkerEngine:
             return self.snapshot()
 
         try:
-            frames, new_index, sample_rate = self.recorder.get_frames_since(self.last_frame_index)
-            self.process_frames(frames, new_index, sample_rate, is_final=True)
+            self._consume_available(final=True)
         except BaseException as exc:
             log_exception(
                 "Realtime final chunk failed",

@@ -1,6 +1,6 @@
-# Архитектура VoiceFlow
+# Архитектура ZeTer VoiceFlow
 
-VoiceFlow физически разделён по ответственности, чтобы сохранить realtime behavior и снизить blast radius изменений.
+ZeTer VoiceFlow физически разделён по ответственности, чтобы сохранить realtime behavior и снизить blast radius изменений.
 
 ## Dependency map
 
@@ -25,7 +25,7 @@ Architecture 2.1 убирает giant runtime owner:
 - windows.py — compatibility re-export без implementation;
 - runtime.py — только внешний compatibility facade с re-export owner symbols; внутренний код его не импортирует.
 
-При source-запуске APP_DIR остаётся корнем проекта. При frozen-запуске — каталогом VoiceFlow.exe.
+При source-запуске APP_DIR остаётся корнем проекта. При frozen-запуске — каталогом `ZeTer VoiceFlow.exe`. Для `--ui-check` создаётся временный профиль.
 
 ## Pure core
 
@@ -41,12 +41,22 @@ voiceflow_app/core/hotkey_state.py хранит edge state machine физиче�
 
 services/audio.py — microphone capture и frame lifecycle.
 services/audio_analysis.py — realtime signal statistics, adaptive noisy-room pause metrics; NumPy импортируется лениво только production wrapper-ом.
-services/transcription.py — lazy faster-whisper model lifecycle/inference; CUDA environment policy приходит через injected backend runtime.
+services/transcription.py загружает по требованию одну активную модель Whisper или GigaAM. Для Whisper доступна проверка CUDA через backend_runtime, для GigaAM используется services/gigaam.py.
 services/text_cleaner.py — punctuation, fillers, typo repair, sentence flow, term preservation, optional LanguageTool and output modes.
 
 Audio callback не выполняет Whisper inference. CUDA/model/audio failures диагностируются отдельно.
 
 `services/contracts.py` фиксирует минимальные Protocol contracts AudioRecorder/LocalTranscriber/LocalTextCleaner. Конкретные классы остаются structural implementations; orchestration не должно знать детали device enumeration, DLL probing или registry API.
+
+## Диктовка в Windows
+
+- `ui/webview_host.py` загружает локальные HTML, CSS и JS из `ui/web` в WebView2 через pythonnet. WebView2 Runtime нужен и для EXE. Обработчик `app/ui.py` применяет команды на потоке окна. Веб-страница не получает доступ к файловой системе или аудиоустройствам.
+- `app/hotkeys.py` передаёт нажатие и отпускание с номером регистрации. `app/recording.py` фиксирует цель и режим. Для кнопки главного окна целью всегда служит черновик. По умолчанию текст вставляется по паузам, а при смене поля ввод приостанавливается. Ранее выбранные режимы сохраняются. Удержание всегда откладывает вставку до отпускания.
+- `focus_guard.py` запрашивает идентификатор поля через Windows UI Automation в отдельном потоке. `desktop_delivery.py` проверяет окно, поле и ограничения ввода. При отказе `app/worker_dispatch.py` оставляет отдельную фразу для восстановления и блокирует следующие действия клавишами до новой диктовки.
+- `core/preferences.py` проверяет значения настроек. `core/writing.py` отвечает за стили приложений, замены, шаблоны, списки и безопасное разделение текста и команд. `services/local_ai.py` выполняет явно запрошенную обработку выбранной моделью Ollama на этом компьютере. Результат предлагает подтвердить редактор.
+- `services/models.py` проверяет локальные файлы по фиксированному каталогу. Загрузку запрашивает пользователь, её можно остановить. Общий кэш сохраняется. `cuda_runtime.py` проверяет распознавание контрольной фразы в дочернем процессе. Проверка относится к паре модели и типа вычислений. При ошибке сначала проверяется другой вариант CUDA, затем доступен CPU.
+- Ключ настроек `whisper_model` сохранён для совместимости. `config.SPEECH_MODELS` включает обе линейки, а `WHISPER_MODEL_OPTIONS` ограничивает пробы CUDA. Модуль `services/gigaam.py` фиксирует версии ONNX, размеры и SHA-256 файлов. Приложение проверяет размеры при показе каталога, контрольные суммы при установке и открытии модели. Распознавание GigaAM работает в ONNX Runtime на CPU. Параметры Whisper в сохранённом профиле при этом не меняются.
+- `history.py` хранит записи в `voiceflow_settings/history.sqlite3` по выбору пользователя. При выключенной истории новые записи не сохраняются. Диагностика отделена от истории.
 
 ## UI infrastructure
 
@@ -59,26 +69,26 @@ composition.py является единственной default composition bou
 app/session_controller.py — headless owner session_id, capture lifecycle, committed realtime text и frames→WAV→transcription service orchestration. Он зависит от Protocol contracts, а не от Tk/UI.
 
 app/main_window.py собирает Tk-shell VoiceFlowOfflineApp вокруг injected services.
-app/ui.py — widgets/state/notifications.
+app/ui.py — обмен с WebView2, состояние редактора и мини-панели.
 app/controls.py — microphone/hotkey editor.
 app/hotkeys.py — Windows polling/dispatch; edge/debounce decisions делегируются core/hotkey_state.py.
 app/recording.py — side effects start/stop/warm-up; state classification делегируется core/recording_state.py.
 app/realtime_worker.py — headless frame cursor/transcription context, audio-policy application, bad-chunk recovery, WAV cleanup and typed message production.
-app/streaming.py — realtime thread/config adapter plus text shaping/insertion and voice-command execution; frame loop/timing/audio/dispatch decisions делегируются отдельным owners.
+app/streaming.py — параметры и запуск потока распознавания, ожидание отпускания клавиш и сигнал DRAINED.
 app/worker_dispatch.py — main-thread worker queue decode, stale-session/after-stop gates, UI/application routing.
 worker_messages.py — typed queue message contract.
 app/actions.py — copy/paste, settings, window lifecycle and shutdown.
 
 ## Runtime data flow
 
-ApplicationServices -> HeadlessSessionController/AudioRecorder -> frames -> StreamingMixin worker -> LocalTranscriber -> stable fragment filters -> optional LocalTextCleaner/voice command -> HeadlessSessionController committed state -> ActionsMixin insertion -> active Windows target.
+AudioRecorder → HeadlessSessionController → RealtimeWorkerEngine → LocalTranscriber → STREAM_RESULT → WorkerDispatchMixin → RealtimeTextPipeline → RealtimeDeliveryController → адаптер Windows. Успешная отправка обновляет журнал вставленных фрагментов в текущем сеансе.
 
 ## State/thread invariants
 
 Conceptual session state in HeadlessSessionController: idle -> starting -> recording -> finalizing -> idle.
 Hotkey only initiates transitions; heavy work stays out of callback.
 Tk updates occur through Tk/main-thread scheduling.
-Realtime confirmed fragments are inserted while recording; stop must not reinsert the complete transcript.
+В потоковом режиме остановка обрабатывает лишь оставшиеся кадры. При удержании клавиш и в режиме целой фразы обработка начинается после остановки.
 
 ## Settings/privacy
 
@@ -201,7 +211,7 @@ active Windows target
 
 A successful external paste is the transactional boundary for committed text. Planned text is not committed until the external adapter reports success.
 
-Architecture 2.8 also removes the old unused `_process_audio_worker` + RESULT/ERROR queue path and the unused async STREAM_FINISHED/STREAM_FINISH_TIMEOUT finalizer. Current product behavior is realtime-only: stop releases immediately and does not launch a second final transcription/paste pipeline.
+После остановки тот же поток завершает обработку и сообщает DRAINED с идентификатором сеанса. Второй проход по уже отправленным фрагментам исключён.
 
 ## Startup diagnostics boundary
 

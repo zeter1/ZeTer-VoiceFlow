@@ -77,7 +77,7 @@ def dedupe_stream_chunk(
     if not previous_text:
         return new_text
 
-    previous_words = normalize_stream_words(previous_text)
+    previous_words = normalize_stream_words(previous_text)[-14:]
     new_words = normalize_stream_words(new_text)
     if not previous_words or not new_words:
         return new_text
@@ -90,9 +90,11 @@ def dedupe_stream_chunk(
             break
 
     if best <= 0:
-        normalized_previous = " ".join(previous_words)
-        normalized_new = " ".join(new_words)
-        if normalized_new and normalized_new in normalized_previous:
+        # Match complete word sequences, never a substring such as «да» in «задача».
+        size = len(new_words)
+        if size > 1 and any(
+            previous_words[i : i + size] == new_words for i in range(len(previous_words) - size + 1)
+        ):
             return ""
         return new_text
 
@@ -219,7 +221,7 @@ def get_missing_final_tail(already_inserted: str, final_text: str) -> str:
     for size in range(max_overlap, 1, -1):
         suffix = already_words[-size:]
         for start_pos in range(0, min(10, max(1, len(final_words) - size + 1))):
-            if final_words[start_pos:start_pos + size] == suffix:
+            if final_words[start_pos : start_pos + size] == suffix:
                 best = start_pos + size
                 break
         if best:

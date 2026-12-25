@@ -1,17 +1,17 @@
 name: Сообщить об ошибке
-description: Сообщение о проблеме VoiceFlow
+description: Сообщение о проблеме ZeTer VoiceFlow
 title: "[Bug] "
 body:
   - type: markdown
     attributes:
       value: |
-        Спасибо за сообщение. Для VoiceFlow особенно важны режим CPU/CUDA, модель Whisper, микрофон и точный сценарий воспроизведения.
+        Спасибо за сообщение. Для ZeTer VoiceFlow особенно важны режим CPU/CUDA, модель Whisper, микрофон и точный сценарий воспроизведения.
         Перед публикацией диагностических файлов проверьте, что в них нет текста диктовки или других данных, которыми вы не хотите делиться.
 
   - type: input
     id: app_version
     attributes:
-      label: Версия/ревизия VoiceFlow
+      label: Версия/ревизия ZeTer VoiceFlow
     validations:
       required: true
 
@@ -52,7 +52,7 @@ body:
     attributes:
       label: Как воспроизвести
       placeholder: |
-        1. Запустить VoiceFlow
+        1. Запустить ZeTer VoiceFlow
         2. Выбрать ...
         3. Нажать F9
         4. Сказать ...

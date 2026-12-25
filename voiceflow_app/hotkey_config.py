@@ -80,6 +80,8 @@ def normalize_hotkey(value: str) -> str:
     aliases = {
         "control": "ctrl",
         "win": "windows",
+        "ё":"backquote",
+        chr(96):"backquote",
         "super": "windows",
         "return": "enter",
         "escape": "esc",
@@ -220,6 +222,7 @@ def pretty_hotkey(value: str) -> str:
         "shift": "Shift",
         "alt": "Alt",
         "space": "Space",
+        "backquote":"Ё",
         "windows": "Win",
         "cmd": "Cmd",
         "command": "Cmd",

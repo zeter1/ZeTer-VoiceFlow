@@ -57,23 +57,48 @@ class CurrentTargetTextInsertionAdapter:
         self.target_getter = target_getter
         self.paste_sender = paste_sender
         self.sleep = sleep
+        self.expected_target = None
+        self.field_guard = None
+        self.input_method = "paste"
 
     def paste_current(self, text: str) -> DeliveryResult:
         text = str(text or "")
         if text == "":
             return DeliveryResult(ok=False, code="empty_text", error="No text to paste")
-        if self.clipboard is None:
-            return DeliveryResult(
-                ok=False,
-                code="pyperclip_missing",
-                error="pyperclip is not installed",
-            )
-
         target = self.target_getter()
+        if self.expected_target is not None and target != self.expected_target:
+            return DeliveryResult(ok=False, code="target_changed")
         try:
+            if self.field_guard and not self.field_guard.accepts():
+                return DeliveryResult(ok=False, code="field_changed")
+            if self.target_getter is _default_target_getter:
+                from .focus_guard import native_edit, replace_native
+
+                if native_edit(target.focus_hwnd):
+                    ok = self.target_getter() == target and replace_native(target.focus_hwnd, text)
+                    return DeliveryResult(
+                        ok=ok,
+                        code="direct" if ok else "protected_field",
+                        foreground_hwnd=target.foreground_hwnd,
+                        focus_hwnd=target.focus_hwnd,
+                    )
+                if self.input_method == "type":
+                    from .windows_insertion import send_unicode
+
+                    ok = self.field_guard is not None and send_unicode(text, target)
+                    return DeliveryResult(ok=ok, code="type" if ok else "typing_unavailable")
+            if self.clipboard is None:
+                return DeliveryResult(ok=False, code="pyperclip_missing", error="pyperclip is not installed")
             copy = getattr(self.clipboard, "copy")
             copy(text)
             self.sleep(0.025)
+            if target != self.target_getter():
+                return DeliveryResult(ok=False, code="target_changed")
+            if self.field_guard and not self.field_guard.accepts():
+                return DeliveryResult(ok=False, code="field_changed")
+            if self.target_getter is _default_target_getter:
+                if self.clipboard.paste() != text or self.target_getter() != target:
+                    return DeliveryResult(ok=False, code="clipboard_changed")
             if not self.paste_sender():
                 raise RuntimeError("Не удалось отправить Ctrl+V")
             return DeliveryResult(
@@ -105,6 +130,8 @@ class CurrentTargetVoiceActionAdapter:
         self.automation = automation
         self.target_getter = target_getter
         self.sleep = sleep
+        self.expected_target = None
+        self.field_guard = None
 
     def execute(self, command: dict[str, object]) -> DeliveryResult:
         kind = str(command.get("kind", ""))
@@ -114,6 +141,8 @@ class CurrentTargetVoiceActionAdapter:
             return self.text_inserter.paste_current(str(value or ""))
 
         target = self.target_getter()
+        if self.expected_target is not None and target != self.expected_target:
+            return DeliveryResult(ok=False, code="target_changed")
         if self.automation is None:
             return DeliveryResult(
                 ok=False,
@@ -124,6 +153,15 @@ class CurrentTargetVoiceActionAdapter:
             )
 
         def run_action(action_kind: str, action_value: object) -> None:
+            if self.target_getter is _default_target_getter:
+                from .windows_insertion import modifiers_pressed
+
+                if modifiers_pressed():
+                    raise RuntimeError("modifier held")
+            if target != self.target_getter():
+                raise RuntimeError("target changed")
+            if self.field_guard and not self.field_guard.accepts():
+                raise RuntimeError("field changed")
             if action_kind == "key":
                 getattr(self.automation, "press")(str(action_value))
                 return

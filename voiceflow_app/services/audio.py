@@ -6,9 +6,9 @@ runtime behavior changes. Dependencies are imported from their focused owners.
 
 from __future__ import annotations
 
-import sys
 import tempfile
 import threading
+import io
 import time
 import wave
 from pathlib import Path
@@ -16,7 +16,7 @@ from typing import Optional
 
 from ..config import DEFAULT_CHANNELS, DEFAULT_SAMPLE_RATE
 from ..dependencies import np, sd
-from ..diagnostics import log_info, log_warning
+from ..diagnostics import log_info
 
 
 class AudioRecorder:
@@ -31,6 +31,10 @@ class AudioRecorder:
         self.device = device
         self._stream: Optional[sd.InputStream] = None
         self._frames: list[np.ndarray] = []
+        self._base_index = 0
+        self._target_cut = 0
+        self.overflows = 0
+        self.peak = 0
         self._is_recording = False
         self._lock = threading.Lock()
 
@@ -41,17 +45,24 @@ class AudioRecorder:
     def start(self) -> None:
         if self._is_recording:
             return
-        self._frames.clear()
+        self.discard_frames()
+        self.overflows = 0
+        self.peak = 0
 
         def callback(indata, frames, time_info, status):  # noqa: ANN001
-            if status:
-                log_warning("Audio input stream status", status=str(status))
-                print(status, file=sys.stderr)
+            peak = max(abs(int(indata.min())), abs(int(indata.max()))) if frames else 0
+            block = indata.copy()
+            block.flags.writeable = False
             with self._lock:
-                self._frames.append(indata.copy())
+                if status and status.input_overflow:
+                    self.overflows += 1
+                self.peak = max(peak, self.peak)
+                self._frames.append(block)
 
         self.sample_rate = self._choose_sample_rate()
-        log_info("Starting audio recorder", device=self.device, sample_rate=self.sample_rate, channels=self.channels)
+        log_info(
+            "Starting audio recorder", device=self.device, sample_rate=self.sample_rate, channels=self.channels
+        )
         self._stream = sd.InputStream(
             device=self.device,
             samplerate=self.sample_rate,
@@ -59,19 +70,32 @@ class AudioRecorder:
             dtype="int16",
             callback=callback,
         )
-        self._stream.start()
+        try:
+            self._stream.start()
+        except Exception:
+            self._stream.close()
+            self._stream = None
+            raise
         self._is_recording = True
         log_info("Audio recorder started", device=self.device, sample_rate=self.sample_rate)
 
     def _choose_sample_rate(self) -> int:
-        if self.device is None:
-            return DEFAULT_SAMPLE_RATE
-        try:
-            info = sd.query_devices(self.device, "input")
-            default_rate = int(float(info.get("default_samplerate", DEFAULT_SAMPLE_RATE)))
-            return default_rate or DEFAULT_SAMPLE_RATE
-        except Exception:
-            return DEFAULT_SAMPLE_RATE
+        info = sd.query_devices(self.device, "input")
+        native = int(info.get("default_samplerate") or DEFAULT_SAMPLE_RATE)
+        for rate in dict.fromkeys((DEFAULT_SAMPLE_RATE, native)):
+            try:
+                sd.check_input_settings(
+                    device=self.device, samplerate=rate, channels=self.channels, dtype="int16"
+                )
+                return rate
+            except (ValueError, sd.PortAudioError):
+                if rate == native:
+                    raise
+        raise RuntimeError("No compatible microphone format")
+
+    @property
+    def disconnected(self):
+        return self._is_recording and self._stream is not None and not self._stream.active
 
     def stop_discard(self) -> None:
         """Stop recording and discard buffered audio without creating a final WAV."""
@@ -82,17 +106,27 @@ class AudioRecorder:
         """Stop the microphone stream but keep buffered frames for final processing."""
         if not self._is_recording:
             return
-        if self._stream is not None:
-            self._stream.stop()
-            self._stream.close()
-            self._stream = None
-        self._is_recording = False
-        log_info("Audio stream stopped; buffered frames kept", frames=self.frames_count(), sample_rate=self.sample_rate)
+        stream, self._stream = self._stream, None
+        try:
+            if stream is not None:
+                try:
+                    stream.stop()
+                finally:
+                    stream.close()
+        finally:
+            self._is_recording = False
+        log_info(
+            "Audio stream stopped; buffered frames kept",
+            frames=self.frames_count(),
+            sample_rate=self.sample_rate,
+        )
 
     def discard_frames(self) -> None:
         with self._lock:
             discarded = len(self._frames)
             self._frames.clear()
+            self._base_index = 0
+            self._target_cut = 0
         log_info("Audio frames discarded", frames=discarded)
 
     def stop_to_wav(self) -> Path:
@@ -134,21 +168,40 @@ class AudioRecorder:
         )
         return wav_path
 
+    def take_peak(self):
+        with self._lock:
+            peak, self.peak = self.peak, 0
+        return peak / 32768.0
+
     def frames_count(self) -> int:
         with self._lock:
             return len(self._frames)
 
     def get_frames_since(self, frame_index: int) -> tuple[list[np.ndarray], int, int]:
-        """Return a copy of recorded frames after frame_index for pseudo-streaming."""
+        """The callback owns a read-only copy. Cursor positions remain absolute."""
         with self._lock:
-            total = len(self._frames)
-            safe_index = max(0, min(frame_index, total))
-            frames = [frame.copy() for frame in self._frames[safe_index:total]]
-            sample_rate = self.sample_rate
-        return frames, total, sample_rate
+            start = max(0, frame_index - self._base_index)
+            return self._frames[start:], self._base_index + len(self._frames), self.sample_rate
 
-    def frames_to_wav(self, frames: list[np.ndarray], prefix: str = "stream_chunk") -> Optional[Path]:
-        """Save selected in-memory frames to a temporary WAV file for chunk transcription."""
+    def mark_input_change(self):
+        # Both the UI thread and the worker use absolute capture positions.
+        with self._lock:
+            self._target_cut = self._base_index + len(self._frames)
+            return self._target_cut
+
+    def split_at_change(self, start: int, end: int) -> int | None:
+        with self._lock:
+            return self._target_cut if start < self._target_cut <= end else None
+
+    def release_before(self, frame_index: int) -> None:
+        with self._lock:
+            count = min(max(0, frame_index - self._base_index), len(self._frames))
+            if count:
+                del self._frames[:count]
+                self._base_index += count
+
+    def frames_to_wav(self, frames: list[np.ndarray], prefix: str = "stream_chunk") -> Optional[io.BytesIO]:
+        """Encode selected frames in memory for chunk transcription."""
         if not frames:
             return None
         audio = np.concatenate(frames, axis=0)
@@ -162,14 +215,13 @@ class AudioRecorder:
             return None
         prepared, wav_sample_rate = self._resample_for_whisper(prepared, self.sample_rate)
 
-        tmp_dir = Path(tempfile.gettempdir()) / "voiceflow_offline"
-        tmp_dir.mkdir(parents=True, exist_ok=True)
-        wav_path = tmp_dir / f"{prefix}_{int(time.time() * 1000)}.wav"
-        with wave.open(str(wav_path), "wb") as wf:
+        wav_path = io.BytesIO()
+        with wave.open(wav_path, "wb") as wf:
             wf.setnchannels(1)
             wf.setsampwidth(2)
             wf.setframerate(wav_sample_rate)
             wf.writeframes(prepared.tobytes())
+        wav_path.seek(0)
         return wav_path
 
     def _resample_for_whisper(self, audio: np.ndarray, source_rate: int) -> tuple[np.ndarray, int]:

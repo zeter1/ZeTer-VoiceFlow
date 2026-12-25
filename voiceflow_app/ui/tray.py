@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-import queue
 import threading
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ..app.main_window import VoiceFlowOfflineApp
 
 from ..config import APP_NAME
 from ..dependencies import Image, ImageDraw, pystray
@@ -67,14 +69,9 @@ class TrayManager:
                 log_exception("Could not stop tray icon", exc)
 
     def _create_icon_image(self) -> object:
-        image = Image.new("RGBA", (64, 64), (14, 116, 144, 255))  # type: ignore[union-attr]
-        draw = ImageDraw.Draw(image)  # type: ignore[union-attr]
-        draw.ellipse((8, 8, 56, 56), fill=(8, 145, 178, 255))
-        draw.rounded_rectangle((27, 14, 37, 39), radius=5, fill=(255, 255, 255, 255))
-        draw.rectangle((30, 39, 34, 49), fill=(255, 255, 255, 255))
-        draw.arc((18, 25, 46, 49), start=0, end=180, fill=(255, 255, 255, 255), width=4)
-        draw.rectangle((22, 50, 42, 54), fill=(255, 255, 255, 255))
-        return image
+        from .icon import app_icon
+
+        return app_icon()
 
     def _open_window(self, _icon: object = None, _item: object = None) -> None:
         try:

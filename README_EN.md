@@ -1,22 +1,10 @@
 **Язык / Language:** [Русский](README.md) · **English**
 
-# VoiceFlow
+# ZeTer VoiceFlow
 
-**VoiceFlow** is an offline speech-to-text application for Windows built with Python and `faster-whisper`. It listens to the microphone, recognizes speech locally, and inserts confirmed text fragments directly into whichever input field currently has focus.
+**ZeTer VoiceFlow** is an offline speech-to-text application for Windows built with Python and `faster-whisper`. It listens to the microphone, recognizes speech locally, and inserts confirmed text fragments directly into whichever input field currently has focus.
 
 The application does not require an OpenAI API key for speech recognition. After the selected model is downloaded, transcription runs locally on the computer.
-
-## Download and run on Windows
-
-> Windows builds are marked **Prerelease**: they are preliminary builds for testing. A release build may differ from the current source.
-
-1. Open [GitHub Releases](https://github.com/zeter1/VoiceFlow/releases) and expand **Assets** for the build you choose.
-2. Download `VoiceFlow-Windows-x64.zip` and extract the entire archive.
-3. Run `VoiceFlow.exe`, select a microphone/model, and configure the dictation hotkey.
-
-Python and project dependencies are included; keep the entire extracted folder. **The selected Whisper model is downloaded separately**, requiring internet for that download. Recognition then runs locally without an OpenAI API key.
-
-CPU mode is available without NVIDIA. GPU mode requires a compatible NVIDIA driver and CUDA/cuDNN components. A SHA-256 file is published beside the ZIP. See the [user guide](docs/user-guide/README.md) for configuration.
 
 ## What the project demonstrates
 
@@ -45,14 +33,14 @@ CPU mode is available without NVIDIA. GPU mode requires a compatible NVIDIA driv
 - autostart through `HKCU\Run`;
 - detailed diagnostics for hotkeys, recording, recognition, and insertion.
 
-## Installation from source
+## Installation
 
 1. Install an x64 Python 3.11–3.13 build for Windows.
 2. Download the project with **Code → Download ZIP** or Git:
 
 ```bash
-git clone https://github.com/zeter1/VoiceFlow.git
-cd VoiceFlow
+git clone https://github.com/zeter1/ZeTer-VoiceFlow.git
+cd ZeTer-VoiceFlow
 ```
 
 3. Create a virtual environment and install dependencies:
@@ -68,7 +56,7 @@ For NVIDIA acceleration, use a current NVIDIA driver and a compatible CUDA/cuDNN
 
 The selected Whisper model may be downloaded automatically on first use.
 
-## Launch from source
+## Launch
 
 ```powershell
 py voiceflow.py
@@ -188,7 +176,7 @@ CI performs syntax/compile checks and offline repository-contract regression tes
 
 ## Documentation and support
 
-- [VoiceFlow architecture](docs/ARCHITECTURE.md)
+- [ZeTer VoiceFlow architecture](docs/ARCHITECTURE.md)
 - [User and learning guides](docs/user-guide/README.md)
 - [AI/Codex repository map](docs/AI_CONTEXT.md)
 - [Development and verification](docs/DEVELOPMENT.md)
@@ -201,18 +189,32 @@ CI performs syntax/compile checks and offline repository-contract regression tes
 
 The project is not distributed under an open-source license. The source code is published for portfolio review, implementation study, and code review.
 
-## Developer contacts
+## Screenshots
 
-**Язык / Language:** [Русский](README.md#контакты-для-связи-с-разработчиком) · **English**
+### Dictation
 
-- [zeter11@gmail.com](mailto:zeter11@gmail.com)
-- [https://t.me/zeter1](https://t.me/zeter1)
-- [https://www.linkedin.com/in/zeter/](https://www.linkedin.com/in/zeter/)
-- [https://www.facebook.com/zeter1](https://www.facebook.com/zeter1)
-- [https://vk.ru/zeter1](https://vk.ru/zeter1)
-- [https://www.instagram.com/zeter1992/](https://www.instagram.com/zeter1992/)
-- [https://tenchat.ru/zeter](https://tenchat.ru/zeter)
-- [https://x.com/zeter1](https://x.com/zeter1)
-- [https://www.threads.com/@zeter1992](https://www.threads.com/@zeter1992)
-- [https://ok.ru/zeter1](https://ok.ru/zeter1)
-- [https://t.me/zeterchat](https://t.me/zeterchat) — Telegram group: about me, projects and chat
+![Dictation](docs/Screenshots/01-dictation.png)
+
+### Text editor
+
+![Text editor](docs/Screenshots/02-editor.png)
+
+### Speech recognition models
+
+![Speech recognition models](docs/Screenshots/03-models.png)
+
+### Dictionary
+
+![Dictionary](docs/Screenshots/04-dictionary.png)
+
+### Voice commands
+
+![Voice commands](docs/Screenshots/05-commands.png)
+
+### Compact mode
+
+![Compact mode](docs/Screenshots/06-compact.png)
+
+### Settings
+
+![Settings](docs/Screenshots/07-settings.png)

@@ -1,498 +1,247 @@
-"""Recording lifecycle and transcriber warm-up.
+"""Record to the local draft or send new fragments to a focused external window."""
 
-Methods keep their original implementation while the physical module boundary
-makes navigation, review and future extraction safer.
-"""
-
-from __future__ import annotations
-
-from dataclasses import asdict
-import threading
+from dataclasses import replace
 import time
-import tkinter as tk
-from typing import Optional
 
-from ..core.recording_state import (
-    RecordingStateSnapshot,
-    derive_recording_phase,
-    needs_idle_repair,
-)
-from ..config import (
-    COMPUTE_TYPE_OPTIONS,
-    HOTKEY_DEBOUNCE_SECONDS,
-    HOTKEY_START_GUARD_SECONDS,
-    INFERENCE_DEVICE_OPTIONS,
-    LOCAL_WHISPER_MODEL,
-    QUALITY_OPTIONS,
-    STREAMING_SPEED_OPTIONS,
-    STREAM_FINAL_CHUNK_ON_STOP,
-    WHISPER_MODEL_OPTIONS,
-)
-from ..diagnostics import log_exception, log_info, log_warning
+from ..config import GIGAAM_MODELS, UI_CHECK
+from ..diagnostics import log_exception, log_category
 from ..settings import RuntimeSettings
-from ..windows import PasteTarget, get_paste_target
+from ..windows_insertion import application_name, get_paste_target
 
 
 class RecordingMixin:
-    def _recording_state_snapshot(
-        self,
-        *,
-        status: Optional[str] = None,
-        button_text: str = "",
-        button_state: str = "",
-    ) -> RecordingStateSnapshot:
-        if status is None:
-            status = self.status_var.get()
-        return RecordingStateSnapshot(
-            is_recording=bool(self.recorder.is_recording),
-            finalizing=bool(self.finalizing_recording),
-            start_in_progress=bool(self.recording_start_in_progress),
-            pending_hotkey_start=bool(self.pending_hotkey_start_requested),
-            streaming_thread_present=self.streaming_thread is not None,
-            status=status,
-            button_text=button_text,
-            button_state=button_state,
-        )
-
-    def _is_streaming_thread_alive(self) -> bool:
-        try:
-            return bool(self.streaming_thread is not None and self.streaming_thread.is_alive())
-        except Exception:
-            return False
-
-    def _repair_idle_recording_state(self, reason: str) -> bool:
-        """Force the UI/state back to idle when no microphone recording is active.
-
-        This is a safety net for the recurring bug where both F9 and the tray
-        menu appear to stop working after a stop. If the recorder is already
-        stopped, the next toggle must be allowed to start even if a stale
-        streaming thread, disabled button, old finalizing flag or busy status is
-        still present.
-        """
-        try:
-            if self.recorder.is_recording:
-                return False
-
-            status = self.status_var.get()
-            try:
-                button_text = str(self.record_btn.cget("text"))
-                button_state = str(self.record_btn.cget("state"))
-            except Exception:
-                button_text = ""
-                button_state = ""
-            stream_alive = self._is_streaming_thread_alive()
-            snapshot = self._recording_state_snapshot(
-                status=status,
-                button_text=button_text,
-                button_state=button_state,
-            )
-            needs_repair = needs_idle_repair(snapshot)
-            if not needs_repair:
-                return False
-
-            log_warning(
-                "Recording state repaired before toggle",
-                reason=reason,
-                status=status,
-                button_text=button_text,
-                button_state=button_state,
-                stream_alive=stream_alive,
-                finalizing=self.finalizing_recording,
-                recording_start_in_progress=self.recording_start_in_progress,
-                pending_hotkey_start=self.pending_hotkey_start_requested,
-                session_id=self.recording_session_id,
-            )
-            self.log_state(
-                "recording",
-                "idle_state_repaired",
-                reason=reason,
-                previous_status=status,
-                previous_button_text=button_text,
-                previous_button_state=button_state,
-                previous_stream_alive=stream_alive,
-            )
-            try:
-                self.log_hotkey_trace(
-                    "idle_state_repaired",
-                    reason=reason,
-                    previous_status=status,
-                    previous_button_text=button_text,
-                    previous_button_state=button_state,
-                    previous_stream_alive=stream_alive,
-                )
-            except Exception:
-                pass
-
-            try:
-                self.streaming_stop_event.set()
-            except Exception:
-                pass
-            try:
-                self.session_controller.recover_idle()
-            except Exception:
-                pass
-            try:
-                if self.timer_job:
-                    self.root.after_cancel(self.timer_job)
-                    self.timer_job = None
-            except Exception:
-                pass
-
-            self.finalizing_recording = False
-            self.recording_start_in_progress = False
-            self.pending_hotkey_start_requested = False
-            self.pending_hotkey_start_target = None
-            self.streaming_thread = None
-            self.last_wav_path = None
-            self.record_started_at = None
-            self.status_var.set("Готово")
-            self.timer_var.set("00:00")
-            try:
-                self.record_btn.config(text="● Начать запись", state=tk.NORMAL)
-            except Exception:
-                pass
-            try:
-                if getattr(self.notifications, "_last_kind", "") == "recording":
-                    self.notifications.hide()
-            except Exception:
-                pass
-            return True
-        except Exception as exc:
-            log_exception("Could not repair idle recording state", exc, reason=reason)
-            return False
-
-    def _force_stop_recording_state(self, reason: str) -> None:
-        """Emergency stop used by tray/menu/hotkey when state is inconsistent."""
-        try:
-            log_warning("Force-stopping recording state", reason=reason, session_id=self.recording_session_id)
-            self.log_state("recording", "force_stop_requested", reason=reason)
-            try:
-                self.session_controller.recover_idle()
-            except Exception:
-                pass
-            try:
-                self._stop_realtime_streaming(wait=False)
-            except Exception:
-                pass
-            self.finalizing_recording = False
-            self.recording_start_in_progress = False
-            self.pending_hotkey_start_requested = False
-            self.pending_hotkey_start_target = None
-            self.streaming_thread = None
-            self.last_wav_path = None
-            self.record_started_at = None
-            if self.timer_job:
-                try:
-                    self.root.after_cancel(self.timer_job)
-                except Exception:
-                    pass
-                self.timer_job = None
-            self.status_var.set("Готово")
-            self.timer_var.set("00:00")
-            try:
-                self.record_btn.config(text="● Начать запись", state=tk.NORMAL)
-            except Exception:
-                pass
-            try:
-                if getattr(self.notifications, "_last_kind", "") == "recording":
-                    self.notifications.hide()
-            except Exception:
-                pass
-        except Exception as exc:
-            log_exception("Emergency force stop failed", exc, reason=reason)
-
-    def toggle_recording(self, origin: str = "main", captured_target: Optional[PasteTarget] = None) -> None:
-        phase_before = derive_recording_phase(self._recording_state_snapshot()).value
-        self.log_state(
-            "recording",
-            "toggle_requested",
-            origin=origin,
-            captured_target=self._hotkey_target_snapshot(captured_target),
-            phase=phase_before,
-        )
-        if origin == "hotkey":
-            self.log_hotkey_trace(
-                "toggle_requested",
-                origin=origin,
-                captured_target=self._hotkey_target_snapshot(captured_target),
-            )
-
-        # If no microphone stream is active, stale finalizing/busy UI must not
-        # block the next start from F9 or from the tray menu.
-        self._repair_idle_recording_state(f"before_toggle:{origin}")
-
-        if self.finalizing_recording:
-            self.log_state("recording", "finalizing_force_released_before_toggle", origin=origin)
-            if origin == "hotkey":
-                self.log_hotkey_trace(
-                    "finalizing_force_released_before_toggle",
-                    captured_target=self._hotkey_target_snapshot(captured_target),
-                )
-            self._force_stop_recording_state(f"finalizing_before_toggle:{origin}")
-
-        if self.status_var.get() in {"Распознаю...", "Обрабатываю...", "Обрабатываю последний фрагмент..."}:
-            if not self.recorder.is_recording:
-                self._repair_idle_recording_state(f"busy_status_before_toggle:{origin}")
-            if self.status_var.get() in {"Распознаю...", "Обрабатываю...", "Обрабатываю последний фрагмент..."}:
-                self.log_state("recording", "toggle_ignored_busy_status", origin=origin)
-                return
-        if self.recorder.is_recording:
-            self.log_state("recording", "toggle_to_stop", origin=origin)
-            self.stop_recording(origin=origin)
-        else:
-            self.log_state("recording", "toggle_to_start", origin=origin)
-            self.start_recording(origin=origin, captured_target=captured_target)
-
-    def start_recording(self, origin: str = "main", captured_target: Optional[PasteTarget] = None) -> None:
-        if origin == "hotkey":
-            self.log_hotkey_trace(
-                "start_recording_called",
-                origin=origin,
-                captured_target=self._hotkey_target_snapshot(captured_target),
-            )
-        if self.recording_start_in_progress:
-            log_info("Recording start ignored because another start is already in progress", origin=origin)
-            self.log_state("recording", "start_ignored_already_in_progress", origin=origin)
-            return
-        self.recording_start_in_progress = True
-        started = False
-        try:
-            self.log_state("recording", "start_begin", origin=origin)
-            self._apply_selected_microphone()
-            if not self.microphone_options:
-                raise RuntimeError("Микрофон не выбран: список микрофонов пустой")
-            runtime_settings = self._runtime_settings_snapshot()
-            session_id = self.session_controller.begin_capture()
-            log_info(
-                "Recording start requested",
-                origin=origin,
-                session_id=session_id,
-                microphone=self.microphone_var.get(),
-                settings=asdict(runtime_settings),
-            )
-            self.processing_origin = origin
-            self.last_result_ready = False
-            if origin == "hotkey":
-                self.paste_target = captured_target or get_paste_target()
-            self.clear_texts(keep_status=True)
-            self.session_controller.activate_capture()
-            started = True
-            self.record_started_at = time.time()
-            self.status_var.set("Идёт запись...")
-            self.record_btn.config(text="■ Остановить запись")
-            self.hotkey_ignore_until = max(
-                self.hotkey_ignore_until,
-                time.monotonic() + HOTKEY_START_GUARD_SECONDS,
-            )
-            # Recreate the toast on every new recording start. Reusing a hidden
-            # Toplevel after previous success/stop notifications can make the
-            # user think recording did not start, even though audio and realtime
-            # insertion are already working.
-            self._show_recording_notification(force_recreate=True)
-            self.log_state("recording", "start_success", origin=origin, session_id=session_id)
-            if origin == "hotkey":
-                self.log_hotkey_trace(
-                    "start_recording_success",
-                    origin=origin,
-                    session_id=session_id,
-                    record_started_at=self.record_started_at,
-                    microphone=self.microphone_var.get(),
-                )
-            self._start_realtime_streaming_if_enabled(origin, session_id, runtime_settings)
-            self._update_timer()
-        except Exception as exc:
-            log_exception("Could not start recording", exc, origin=origin)
-            self.log_state("recording", "start_failed", origin=origin, error=str(exc))
-            if origin == "hotkey":
-                self.log_hotkey_trace("start_recording_failed", origin=origin, error=str(exc))
-            self.notify("⚠ Не удалось начать запись", kind="error", duration_ms=3000)
-            self._show_error("Не удалось начать запись", exc)
-        finally:
-            self.recording_start_in_progress = False
-            if not started:
-                self.session_controller.abort_start()
-                self.hotkey_ignore_until = max(
-                    self.hotkey_ignore_until,
-                    time.monotonic() + HOTKEY_DEBOUNCE_SECONDS,
-                )
-
-    def stop_recording(self, origin: str = "main") -> None:
-        if origin == "hotkey":
-            self.log_hotkey_trace("stop_recording_called", origin=origin, session_id=self.recording_session_id)
-        """Stop recording without any final paste.
-
-        This build is realtime-only: confirmed chunks are inserted while recording.
-        When the user presses the hotkey again, recording stops and the app does
-        not transcribe/paste the whole final recording, so there are no duplicate
-        blocks after dictation.
-        """
-        try:
-            self.log_state("recording", "stop_begin", origin=origin, session_id=self.recording_session_id)
-            self.hotkey_ignore_until = max(
-                self.hotkey_ignore_until,
-                time.monotonic() + HOTKEY_DEBOUNCE_SECONDS,
-            )
-            self.processing_origin = origin
-            log_info("Recording stop requested", origin=origin, session_id=self.recording_session_id)
-            stopped_session_id = self.recording_session_id
-            self.session_controller.stop_capture(discard_frames=False)
-            finishing_thread = self.streaming_thread
-            self._stop_realtime_streaming(wait=False)
-            self.last_wav_path = None
-            if self.timer_job:
-                self.root.after_cancel(self.timer_job)
-                self.timer_job = None
-
-            # Do not block the hotkey while the old streaming worker exits.
-            # The app is realtime-only: the important text is committed while
-            # recording. Waiting here for a final chunk made F9 appear broken
-            # after the first stop because the UI stayed in finalizing state.
-            self.finalizing_recording = False
-            self.pending_hotkey_start_requested = False
-            self.pending_hotkey_start_target = None
-            self.streaming_thread = None
-            self.session_controller.discard_frames()
-            self.record_btn.config(text="● Начать запись", state=tk.NORMAL)
-            self.status_var.set("Готово")
-            self.timer_var.set("00:00")
-            self.log_state(
-                "recording",
-                "stop_released_immediately",
-                origin=origin,
-                session_id=stopped_session_id,
-                finishing_thread_alive=bool(finishing_thread is not None and finishing_thread.is_alive()),
-                final_chunk_on_stop=STREAM_FINAL_CHUNK_ON_STOP,
-            )
-            if origin == "hotkey":
-                self.log_hotkey_trace(
-                    "stop_released_immediately",
-                    origin=origin,
-                    session_id=stopped_session_id,
-                    finishing_thread_alive=bool(finishing_thread is not None and finishing_thread.is_alive()),
-                    final_chunk_on_stop=STREAM_FINAL_CHUNK_ON_STOP,
-                )
-            self.notify(
-                "⏹ Запись остановлена\nГорячая клавиша снова доступна сразу",
-                kind="success",
-                duration_ms=1200,
-            )
-        except Exception as exc:
-            log_exception("Could not stop recording", exc, origin=origin, session_id=self.recording_session_id)
-            self.log_state("recording", "stop_failed", origin=origin, session_id=self.recording_session_id, error=str(exc))
-            self._force_stop_recording_state(f"stop_failed:{origin}")
-            self.notify("⚠ Не удалось остановить запись, состояние сброшено", kind="error", duration_ms=3000)
-            self._show_error("Не удалось остановить запись", exc)
-
-    def _get_realtime_chunk_seconds(self) -> int:
-        try:
-            value = int(self.realtime_chunk_seconds_var.get())
-        except Exception:
-            value = 4
-        return max(1, min(10, value))
-
-    def _runtime_settings_snapshot(self) -> RuntimeSettings:
-        return RuntimeSettings(
-            mode=self.mode_var.get(),
-            language=self.language_var.get(),
-            whisper_model=(
-                self.whisper_model_var.get()
-                if self.whisper_model_var.get() in WHISPER_MODEL_OPTIONS
-                else LOCAL_WHISPER_MODEL
-            ),
-            recognition_quality=(
-                self.recognition_quality_var.get()
-                if self.recognition_quality_var.get() in QUALITY_OPTIONS
-                else "Максимальная точность"
-            ),
-            inference_device=(
-                self.inference_device_var.get()
-                if self.inference_device_var.get() in INFERENCE_DEVICE_OPTIONS
-                else "auto"
-            ),
-            compute_type=(
-                self.compute_type_var.get()
-                if self.compute_type_var.get() in COMPUTE_TYPE_OPTIONS
-                else "auto"
-            ),
-            use_vad_filter=self.use_vad_filter_var.get(),
-            custom_terms=self.custom_terms_var.get(),
-            deep_grammar=self.deep_grammar_var.get(),
-            realtime_chunk_seconds=self._get_realtime_chunk_seconds(),
-            realtime_fast_quality=self.realtime_fast_quality_var.get(),
-            realtime_speed_profile=(
-                self.realtime_speed_profile_var.get()
-                if self.realtime_speed_profile_var.get() in STREAMING_SPEED_OPTIONS
-                else "Быстрее"
-            ),
-        )
+    def _runtime_settings_snapshot(self):
+        settings = self.session_settings if self.recording else self.settings
+        values = {key: getattr(settings, key) for key in RuntimeSettings.__dataclass_fields__}
+        if settings.whisper_model in GIGAAM_MODELS:
+            values.update(language="ru" if settings.whisper_model.startswith("gigaam-v3") else "auto",
+                          inference_device="cpu", compute_type="int8")
+        return RuntimeSettings(**values)
 
     def _cpu_realtime_path_expected(self, runtime_settings: RuntimeSettings) -> bool:
+        if runtime_settings.whisper_model in GIGAAM_MODELS:
+            return True
         candidates = self.transcriber.backend_candidates(
             runtime_settings.inference_device,
             runtime_settings.compute_type,
         )
-        return not candidates or candidates[0][0] == "cpu"
+        return self.transcriber.fallback or not candidates or candidates[0][0] == "cpu"
 
     def _streaming_model_name(self, runtime_settings: RuntimeSettings) -> str:
-        model_name = runtime_settings.whisper_model
-        if not self._cpu_realtime_path_expected(runtime_settings):
-            return model_name
-        if model_name in {"medium", "large-v3"}:
-            return "small"
-        if model_name == "small" and runtime_settings.realtime_speed_profile == "Быстрее":
-            return "base"
-        return model_name
+        # A manual model selection is authoritative, including CPU use.
+        return runtime_settings.whisper_model
 
-    def _schedule_warmup_transcriber(self, delay_ms: int = 650) -> None:
-        try:
-            if self.transcriber_warmup_job is not None:
-                self.root.after_cancel(self.transcriber_warmup_job)
-        except Exception:
-            pass
-        self.transcriber_warmup_job = self.root.after(delay_ms, self._run_scheduled_warmup_transcriber)
-
-    def _run_scheduled_warmup_transcriber(self) -> None:
-        self.transcriber_warmup_job = None
-        self._warmup_transcriber_async()
-
-    def _transcriber_settings_changed(self, _event: object = None) -> None:
-        self._save_settings()
-        self._schedule_warmup_transcriber(650)
-
-    def _warmup_transcriber_async(self) -> None:
-        try:
-            runtime_settings = self._runtime_settings_snapshot()
-            streaming_model_name = self._streaming_model_name(runtime_settings)
-            warm_device = "cpu" if self._cpu_realtime_path_expected(runtime_settings) else runtime_settings.inference_device
-            warm_compute = runtime_settings.compute_type
-            if warm_device == "cpu" and warm_compute not in {"int8", "float32"}:
-                warm_compute = "int8"
-        except Exception as exc:
-            log_exception("Could not build transcriber warmup settings", exc)
+    def _select_microphone(self):
+        label = self.settings.microphone_label
+        if UI_CHECK:
             return
+        devices = {name: idx for idx, name in self.microphone_options}
+        if label and label not in devices:
+            raise ValueError("Selected microphone unavailable")
+        self.recorder.device = devices.get(label)
+        self.recorder.take_peak()
+        self.level = self.last_peak = self.audio_warnings = 0
 
-        def worker() -> None:
+    def toggle_recording(self, origin="main", captured_target=None, *, held=False):
+        if self.recording:
+            if not held:
+                self.stop_recording(released_at=captured_target)
+            return
+        if self.finalizing_recording or self.busy or self.mic_test:
+            self.notice("Дождитесь окончания обработки или проверки микрофона", True)
+            return
+        if not self.ensure_model():
+            return
+        self.target_since_frame = 0
+        self.paste_target = captured_target
+        name = application_name(captured_target) if origin == "hotkey" else ""
+        self.origin = "hotkey" if name else "main"
+        self.guard = self._focus_guard(captured_target) if name else None
+        self.current_app = self.started_app = name
+        self.paused = self.draft_latched = False
+        self.session_settings = replace(
+            self.settings,
+            mode=self.settings.app_modes.get(name.casefold(), self.settings.mode),
+            delivery="phrase" if held else self.settings.delivery,
+        )
+        self.problem = ""
+        self.block_commands = False
+        try:
+            self._select_microphone()
+            session_id = self.session_controller.start_capture()
+            self.record_started_at = time.monotonic()
+            self.held_session = session_id if held else None
+            self.duration = 0
+            self._start_worker()
+        except Exception as exc:
+            self.session_controller.recover_idle()
+            self.held_session = self.record_started_at = None
+            log_exception("Could not start recording", exc)
+            self.refresh_microphones()
+            self.notice("Микрофон недоступен. Выберите устройство и проверьте доступ в Windows.", True)
+            return
+        log_category("recording", "started", session_id=session_id, origin=self.origin)
+        self.replace_document("", "", remember=True)
+        self.publish_state()
+
+    def _focus_guard(self, target):
+        if not getattr(self, "inspector", None):
+            return None
+        from ..focus_guard import Guard
+
+        return Guard(self.inspector, target)
+
+    def _mark_target_boundary(self):
+        recorder = getattr(self, "recorder", None)
+        if recorder and hasattr(recorder, "mark_input_change"):
+            self.target_since_frame = recorder.mark_input_change()
+        self.session_controller.reset_commits()
+        if getattr(self, "stream_context_reset_event", None) is not None:
+            self.stream_context_reset_event.set()
+
+    def update_target(self, *, sample_field=False):
+        if self.origin != "hotkey" or self.draft_latched:
+            return None
+        target = get_paste_target()
+        name = application_name(target)
+        changed = target != self.paste_target
+        policy = self.session_settings.focus_policy
+        # Some editors reuse one HWND across many different text fields.
+        observation = None
+        if not changed and getattr(self, "guard", None) and not getattr(self, "finalizing_recording", False):
+            if sample_field:
+                observation = self.guard.observe()
+                if observation in ("changed", "blocked"):
+                    changed = True
+            elif self.paused:
+                return None
+            elif policy == "pause" and not name:
+                changed = True
+        # A late result must never resume delivery after stop lost the input target.
+        if getattr(self, "finalizing_recording", False) and (changed or self.paused or not name):
+            self.paused = True
+            self.current_app = ""
+            return None
+        if changed and policy == "draft":
+            self.draft_latched = True
+        was_paused = getattr(self, "paused", False)
+        self.paused = (
+            not name
+            or observation == "blocked"
+            or (policy == "pause" and changed)
+            or (
+                was_paused
+                and not changed
+                and getattr(self, "guard", None) is not None
+                and observation != "same"
+            )
+        )
+        if self.paused or self.draft_latched:
+            if not was_paused:
+                self._mark_target_boundary()
+            self.current_app = ""
+            return None
+        if changed or was_paused:
+            self._mark_target_boundary()
+            self.paste_target = target
+            self.guard = self._focus_guard(target)
+        self.current_app = name
+        return target
+
+    def stop_recording(self, *, released_at=None):
+        if not self.recording:
+            return
+        target = self.update_target()
+        if self.origin == "hotkey" and not self.draft_latched:
+            if target is None or released_at is not None and target != released_at:
+                self.paused = True
+            elif self.guard:
+                self.guard.seal()
+        self.duration = time.monotonic() - self.record_started_at
+        self.record_started_at = None
+        self.finalizing_recording = True
+        self.held_session = None
+        try:
+            self.session_controller.stop_capture(discard_frames=False)
+        except Exception as exc:
+            log_exception("Microphone stop failed", exc)
+            self.finalizing_recording = False
+            self.notice("Ошибка при остановке микрофона", True)
+        finally:
+            self.streaming_stop_event.set()
+        if not self.finalizing_recording:
+            self.finish_session()
+        self.publish_state()
+
+    def finish_session(self):
+        self.finalizing_recording = self.paused = False
+        self.session_controller.discard_frames()
+        log_category(
+            "recording",
+            "stopped",
+            session_id=self.recording_session_id,
+            duration=round(self.duration, 2),
+            chars=len(self.text),
+        )
+        try:
+            self.history.store(
+                self.settings.history_days,
+                self.raw,
+                self.text,
+                self.duration,
+                self.started_app or "Черновик",
+                self.session_settings.mode,
+            )
+        except Exception as exc:
+            log_exception("History write failed", exc)
+            self.notice("Текст остался в редакторе. Не удалось сохранить историю.", True)
+        if self.transcriber.fallback:
+            self.publish_settings()
+        if not self.text and not self.raw and not self.problem:
+            self.notice("Речь не распознана. Проверьте звук или произнесите более длинную фразу.")
+        if not self.panel_only and not self.problem and not self.failed_phrases:
+            self.notifications.hide()
+
+    def check_audio_health(self):
+        if UI_CHECK or not (self.recording or self.mic_test):
+            return
+        if self.recorder.disconnected:
+            if self.recording:
+                self.block_commands = True
+                self.stop_recording()
+            else:
+                self.test_microphone()
+            self.notice("Пропал сигнал устройства. Проверьте подключение и обновите список микрофонов.", True)
+        elif self.recorder.overflows > self.audio_warnings:
+            self.audio_warnings = self.recorder.overflows
+            self.block_commands = True
+            self.notice("Часть звука пропущена. Проверьте текст и выберите режим «Быстрее».", True)
+
+    def test_microphone(self):
+        if self.recording or self.finalizing_recording or self.busy:
+            return
+        if self.mic_test:
             try:
-                log_info(
-                    "Transcriber warmup started",
-                    selected_model=runtime_settings.whisper_model,
-                    streaming_model=streaming_model_name,
-                    device=warm_device,
-                    compute_type=warm_compute,
-                )
-                self.transcriber._load_model(streaming_model_name, device=warm_device, compute_type=warm_compute)
-                log_info(
-                    "Transcriber warmup finished",
-                    streaming_model=streaming_model_name,
-                    backend=self.transcriber.active_backend_label,
-                )
-            except BaseException as exc:
-                log_exception(
-                    "Transcriber warmup failed",
-                    exc,
-                    streaming_model=streaming_model_name,
-                    device=warm_device,
-                    compute_type=warm_compute,
-                )
+                self.recorder.stop_discard()
+            finally:
+                self.mic_test = None
+            self.web.send({"micResult": self.signal_label(self.test_peak)})
+            return
+        try:
+            self._select_microphone()
+            self.test_peak = 0
+            self.recorder.start()
+            self.mic_test = time.monotonic()
+        except Exception as exc:
+            log_exception("Microphone test failed", exc)
+            self.notice("Не удалось открыть микрофон. Проверьте устройство и разрешения.", True)
 
-        threading.Thread(target=worker, name="voiceflow-transcriber-warmup", daemon=True).start()
+    @staticmethod
+    def signal_label(peak):
+        if peak > 0.975:
+            return "Перегрузка · отодвиньте микрофон"
+        if peak < 0.003:
+            return "Нет сигнала"
+        if peak < 0.035:
+            return "Тихо · подойдите ближе"
+        return "Хороший уровень"

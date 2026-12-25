@@ -1,4 +1,4 @@
-# VoiceFlow — Delivery Ports & Desktop Side-Effect Boundary
+# ZeTer VoiceFlow — Delivery Ports & Desktop Side-Effect Boundary
 
 Architecture 2.8 map for ChatGPT/Codex and developers. Read this when planned realtime text is correct but paste/voice action behavior, target focus, clipboard fallback or commit-after-delivery semantics are involved.
 
@@ -41,7 +41,7 @@ Do not replace this with a bare boolean in new realtime paths; the evidence is u
 paste_current(text: str) -> DeliveryResult
 ```
 
-The current product contract intentionally targets the **currently focused** field when each realtime fragment is ready. It does not restore the window captured at recording start.
+The default policy pauses on a focus change. The user can instead follow the cursor for new speech or continue in the draft. The dispatcher checks the audio boundary and the adapter checks the expected window and field again at delivery. Neither restores a previous foreground window.
 
 Whitespace-only text is valid because voice commands may deliver newline, paragraph, space or tab. Only the empty string is invalid.
 
@@ -86,12 +86,9 @@ The controller does not show notifications, mutate Tk widgets or reset session s
 
 ### CurrentTargetTextInsertionAdapter
 
-Responsibilities:
-1. reject only truly empty text;
-2. copy exact payload to clipboard;
-3. wait the existing short delivery delay;
-4. send native/fallback Ctrl+V;
-5. return structured target/error evidence.
+The adapter checks the expected foreground and focused control. For standard Windows Edit controls it sends EM_REPLACESEL directly, after checking style and enabled state. For other controls it verifies UI Automation identity and password state. The default route copies the exact text to the clipboard, rechecks the field, clipboard and modifiers, and sends Ctrl+V. The typing option uses Unicode input for short single lines and refuses unsupported input without a clipboard fallback. A result means the OS accepted the send. An external application can still reject the edit.
+
+During finalization the target cannot follow a new foreground window. A lost target or rejected operation retains the text for manual recovery. A command sequence checks focus before each step.
 
 Injection seams:
 - clipboard object;

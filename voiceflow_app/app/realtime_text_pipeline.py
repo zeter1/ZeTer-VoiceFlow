@@ -15,6 +15,7 @@ from ..core.realtime import (
     soften_open_stream_text,
     split_stream_voice_command,
 )
+from ..core.writing import parse_speech, render
 from ..services.contracts import TextCleanerContract
 from ..voice_commands import (
     normalize_voice_command_text,
@@ -58,17 +59,11 @@ class RealtimeTextPipeline:
         keep_sentence_end: bool = True,
     ) -> tuple[str, str]:
         raw_text = re.sub(r"\s+", " ", raw_text or "").strip()
-        raw_had_trailing_ellipsis = bool(
-            re.search(r"(?:\.{2,}|…)[\s.!?…]*$", raw_text)
-        )
+        raw_had_trailing_ellipsis = bool(re.search(r"(?:\.{2,}|…)[\s.!?…]*$", raw_text))
         if is_bad_stream_text(raw_text):
             return "", ""
 
-        clean_mode = (
-            "Чистый текст"
-            if config.mode != "Точно как сказано"
-            else "Точно как сказано"
-        )
+        clean_mode = "Чистый текст" if config.mode != "Точно как сказано" else "Точно как сказано"
         cleaned = self.cleaner.clean(
             raw_text,
             clean_mode,
@@ -103,13 +98,31 @@ class RealtimeTextPipeline:
         stream_mode: str,
         insert_edited_text: bool,
         commit_meta: Optional[dict[str, object]] = None,
+        settings=None,
     ) -> RealtimeResultPlan:
-        raw, cleaned, command = split_stream_voice_command(
-            raw,
-            cleaned,
-            splitter=split_trailing_voice_control_command,
-            normalizer=normalize_voice_command_text,
-        )
+        if settings is None:
+            raw, cleaned, command = split_stream_voice_command(
+                raw,
+                cleaned,
+                splitter=split_trailing_voice_control_command,
+                normalizer=normalize_voice_command_text,
+            )
+        else:
+            body, command = parse_speech(
+                raw, enabled=origin == "hotkey" and settings.commands_enabled, guard=settings.guard_commands
+            )
+            raw = body
+            cleaned = (
+                render(
+                    self.cleaner,
+                    body,
+                    settings,
+                    cleaned=None if command else cleaned,
+                    draft=origin != "hotkey" or settings.delivery == "phrase",
+                )
+                if body
+                else ""
+            )
         raw = (raw or "").strip()
         cleaned = (cleaned or "").strip()
         if not raw and cleaned:
@@ -118,32 +131,51 @@ class RealtimeTextPipeline:
             cleaned = raw
 
         execute_command = bool(
-            command is not None
-            and stream_mode == "Вставлять фрагментами"
-            and origin == "hotkey"
+            command is not None and stream_mode == "Вставлять фрагментами" and origin == "hotkey"
         )
 
         insertion: Optional[RealtimeInsertionPlan] = None
         if stream_mode == "Вставлять фрагментами" and origin == "hotkey":
             selected_source = "cleaned" if insert_edited_text else "raw"
             selected_text = cleaned if insert_edited_text else raw
-            selected_text = self.dedupe_chunk(
-                previous_inserted_text,
-                selected_text,
-            ).strip()
+            snippet = settings is not None and selected_text in settings.snippets.values()
+            literal = settings is not None and (
+                settings.mode in ("Дословно", "Программирование")
+                or snippet
+                or selected_text in settings.aliases.values()
+            )
+            if not literal and not (settings and ("\n" in selected_text or settings.delivery == "phrase")):
+                selected_text = self.dedupe_chunk(previous_inserted_text, selected_text).strip()
             punctuation = prepare_stream_chunk_for_paste(
                 previous_inserted_text,
                 selected_text,
                 commit_meta=commit_meta,
                 raw_text=raw,
             )
+            if (
+                literal or (settings and ("\n" in selected_text or settings.delivery == "phrase"))
+            ) and selected_text:
+                from dataclasses import replace
+
+                punctuation = replace(punctuation, text=selected_text)
             if punctuation.text:
                 insertion = RealtimeInsertionPlan(
                     text=punctuation.text,
-                    paste_text=punctuation.text + " ",
+                    paste_text=punctuation.text + ("" if snippet else " "),
                     selected_source=selected_source,
                     punctuation=punctuation,
                 )
+
+        # Coalesce spoken punctuation with the phrase. Two separate Ctrl+V
+        # operations could overwrite the clipboard before the first was read.
+        if insertion and execute_command and command.get("kind") == "text":
+            from dataclasses import replace
+
+            suffix = str(command["value"])
+            insertion = replace(insertion, paste_text=insertion.text + suffix)
+            raw += suffix
+            cleaned += suffix
+            execute_command = False
 
         return RealtimeResultPlan(
             raw=raw,

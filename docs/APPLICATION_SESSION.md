@@ -1,4 +1,4 @@
-# VoiceFlow — Application Composition & Headless Session
+# ZeTer VoiceFlow — Application Composition & Headless Session
 
 Карта для ChatGPT/Codex и разработчиков после Architecture 2.4.
 
@@ -31,11 +31,10 @@ Tk button/status/timer variables, notification layout, tray menu, global hotkey 
 
 ## Production start path
 
-1. `RecordingMixin.start_recording` validates selected microphone/settings.
-2. `session_controller.begin_capture()` reserves a new monotonically increasing session id and enters STARTING.
-3. Tk/application setup captures target and clears previous UI text.
-4. `session_controller.activate_capture()` starts AudioRecorder and enters RECORDING.
-5. Streaming worker starts with that session id.
+1. `RecordingMixin.toggle_recording` checks the model and identifies the destination.
+2. The application validates the microphone and takes a settings snapshot.
+3. `session_controller.start_capture()` starts capture for a new session.
+4. The worker starts with that session ID. The editor keeps the previous draft for recovery.
 
 If start fails, `abort_start()/recover_idle()` restore the headless phase before the next attempt.
 
@@ -52,7 +51,7 @@ If start fails, `abort_start()/recover_idle()` restore the headless phase before
 
 Do not casually reorder:
 
-`stop capture keeping frames → signal streaming stop-event → discard buffered frames → release Tk state`.
+`stop capture keeping frames → signal streaming stop-event → receive DRAINED for the same session → discard buffered frames → release Tk state`.
 
 The explicit deferred-discard regression test exists because clearing frames before signalling the worker can create a stop race and lose the last available chunk.
 

@@ -1,4 +1,4 @@
-VoiceFlow Offline — прогрев модели
+ZeTer VoiceFlow Offline — прогрев модели
 ==================================
 
 Прогрев модели — это загрузка Whisper/faster-whisper в память и проверка backend-а: CPU или CUDA.

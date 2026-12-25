@@ -1,24 +1,49 @@
 **Язык / Language:** **Русский** · [English](README_EN.md)
 
-# VoiceFlow
+# ZeTer VoiceFlow
 
-**VoiceFlow** — офлайн-приложение для голосового ввода текста в Windows на Python и `faster-whisper`. Оно слушает микрофон, локально распознаёт речь и вставляет подтверждённые фрагменты прямо в то поле ввода, которое находится в фокусе.
+**ZeTer VoiceFlow** — офлайн-приложение для голосового ввода текста в Windows на Python и `faster-whisper`. Оно слушает микрофон, локально распознаёт речь и вставляет подтверждённые фрагменты прямо в то поле ввода, которое находится в фокусе.
 
 Программа не требует API-ключ OpenAI для распознавания речи и после загрузки модели выполняет транскрибацию локально на компьютере.
 
-## Скачать и запустить на Windows
+## Скачать готовую Windows-версию
 
-> Windows-сборки помечены **Prerelease**: это предварительные версии для тестирования. Сборка в Releases может отличаться от текущих исходников.
+Готовая Windows-сборка с **`ZeTer VoiceFlow.exe`** публикуется на странице [GitHub Releases](https://github.com/zeter1/ZeTer-VoiceFlow/releases) в portable-архиве `ZeTer-VoiceFlow-Windows-x64.zip`.
 
-Готовая программа превращает речь с микрофона в текст и вставляет подтверждённые фрагменты в активное поле ввода Windows.
+Распакуйте архив целиком и запускайте `ZeTer VoiceFlow.exe`. Устанавливать Python и Python-зависимости проекта отдельно не нужно. Рядом с ZIP публикуется SHA-256.
 
-1. Откройте [GitHub Releases](https://github.com/zeter1/VoiceFlow/releases) и разверните **Assets** у выбранной сборки.
-2. Скачайте `VoiceFlow-Windows-x64.zip` и распакуйте архив целиком.
-3. Запустите `VoiceFlow.exe`, выберите микрофон и модель, затем настройте горячую клавишу диктовки.
+> При первом использовании выбранная Whisper-модель загружается отдельно. Для NVIDIA GPU по-прежнему нужны совместимые драйвер, CUDA/cuDNN-компоненты; CPU-режим не требует NVIDIA.
 
-Python и Python-зависимости проекта входят в дистрибутив; переносите всю распакованную папку. **Выбранная Whisper-модель загружается отдельно**, поэтому для первой загрузки нужен интернет. После загрузки модели распознавание выполняется локально, без API-ключа OpenAI.
 
-Для начала можно выбрать CPU-режим. NVIDIA GPU требует совместимых драйвера и CUDA/cuDNN-компонентов. Рядом с ZIP опубликован файл SHA-256. Подробная настройка — в [пользовательской инструкции](docs/user-guide/README.md).
+## Скриншоты программы
+
+### Диктовка
+
+![Диктовка](docs/Screenshots/01-dictation.png)
+
+### Редактор текста
+
+![Редактор текста](docs/Screenshots/02-editor.png)
+
+### Модели распознавания
+
+![Модели распознавания](docs/Screenshots/03-models.png)
+
+### Словарь
+
+![Словарь](docs/Screenshots/04-dictionary.png)
+
+### Голосовые команды
+
+![Голосовые команды](docs/Screenshots/05-commands.png)
+
+### Компактный режим
+
+![Компактный режим](docs/Screenshots/06-compact.png)
+
+### Настройки
+
+![Настройки](docs/Screenshots/07-settings.png)
 
 ## Что демонстрирует проект
 
@@ -49,14 +74,14 @@ Python и Python-зависимости проекта входят в дист�
 - автозапуск через `HKCU\Run`;
 - подробная диагностика горячих клавиш, записи, распознавания и вставки.
 
-## Установка из исходников
+## Установка
 
 1. Установите x64-версию Python 3.11–3.13 для Windows.
 2. Скачайте проект через **Code → Download ZIP** или Git:
 
 ```bash
-git clone https://github.com/zeter1/VoiceFlow.git
-cd VoiceFlow
+git clone https://github.com/zeter1/ZeTer-VoiceFlow.git
+cd ZeTer-VoiceFlow
 ```
 
 3. Создайте виртуальное окружение и установите зависимости:
@@ -72,7 +97,7 @@ py -m pip install -r requirements.txt
 
 При первом использовании выбранная Whisper-модель может быть загружена автоматически.
 
-## Запуск из исходников
+## Запуск
 
 ```powershell
 py voiceflow.py
@@ -198,7 +223,7 @@ CI выполняет syntax/compile и offline repository-contract regression t
 
 ## Документация и поддержка
 
-- [Архитектура VoiceFlow](docs/ARCHITECTURE.md)
+- [Архитектура ZeTer VoiceFlow](docs/ARCHITECTURE.md)
 - [Пользовательские и обучающие инструкции](docs/user-guide/README.md)
 - [Карта проекта для AI/Codex](docs/AI_CONTEXT.md)
 - [Разработка и проверка](docs/DEVELOPMENT.md)
@@ -220,18 +245,3 @@ CI выполняет syntax/compile и offline repository-contract regression t
 ### Папка диагностики
 
 Новые запуски создают диагностические файлы рядом с программой в папке **`Логи проблем`**. Внутри находятся отдельные `run_...` каталоги и `_last_run` с копией последнего запуска. Старая папка `voiceflow_logs`, если она осталась от предыдущих версий, автоматически не удаляется.
-
-## Контакты для связи:
-
-- [zeter11@gmail.com](mailto:zeter11@gmail.com)
-- [https://t.me/zeter1](https://t.me/zeter1)
-- [https://www.linkedin.com/in/zeter/](https://www.linkedin.com/in/zeter/)
-- [https://www.facebook.com/zeter1](https://www.facebook.com/zeter1)
-- [https://vk.ru/zeter1](https://vk.ru/zeter1)
-- [https://www.instagram.com/zeter1992/](https://www.instagram.com/zeter1992/)
-- [https://tenchat.ru/zeter](https://tenchat.ru/zeter)
-- [https://x.com/zeter1](https://x.com/zeter1)
-- [https://www.threads.com/@zeter1992](https://www.threads.com/@zeter1992)
-- [https://ok.ru/zeter1](https://ok.ru/zeter1)
-- [https://t.me/zeterchat](https://t.me/zeterchat) - Telegram-группа для общения
-- [https://dkoles.com/](https://dkoles.com/) - сайт.
