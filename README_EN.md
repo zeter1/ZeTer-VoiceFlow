@@ -306,8 +306,6 @@ Report problems and suggestions in [GitHub Issues](https://github.com/zeter1/ZeT
 
 [Facebook](https://www.facebook.com/zeter1) · [VK](https://vk.ru/zeter1) · [Instagram](https://www.instagram.com/zeter1992/) · [TenChat](https://tenchat.ru/zeter) · [X](https://x.com/zeter1) · [Threads](https://www.threads.com/@zeter1992) · [OK](https://ok.ru/zeter1) · [Telegram group](https://t.me/zeterchat)
 
-[Software releases](https://github.com/zeter1/ZeTer-VoiceFlow/releases)
-
 ### License
 
 The project is not distributed under an open-source license. Source code is published for portfolio review, implementation study and code review. Third-party component licenses remain applicable.

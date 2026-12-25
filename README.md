@@ -306,8 +306,6 @@ CI проверяет компиляцию и автономные регрес�
 
 [Facebook](https://www.facebook.com/zeter1) · [VK](https://vk.ru/zeter1) · [Instagram](https://www.instagram.com/zeter1992/) · [TenChat](https://tenchat.ru/zeter) · [X](https://x.com/zeter1) · [Threads](https://www.threads.com/@zeter1992) · [OK](https://ok.ru/zeter1) · [Telegram-группа](https://t.me/zeterchat)
 
-[Релизы программы](https://github.com/zeter1/ZeTer-VoiceFlow/releases)
-
 ### Лицензия
 
 Проект не распространяется по открытой лицензии. Исходный код опубликован для портфолио, ознакомления и code review. Лицензии сторонних компонентов сохраняют силу.
