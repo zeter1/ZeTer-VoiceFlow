@@ -3,7 +3,7 @@
 </p>
 
 <h1 align="center">ZeTer VoiceFlow</h1>
-<p align="center"><strong>Speak. Dictate. Create.</strong><br>
+<p align="center"><strong>Your voice. Your text. Your computer.</strong><br>
 Local voice typing and intelligent text processing for Windows.</p>
 
 <p align="center">
@@ -31,13 +31,23 @@ Local voice typing and intelligent text processing for Windows.</p>
 
 ## About
 
-**ZeTer VoiceFlow** turns speech into text directly on your computer. Dictate messages, documents, articles or prompts for AI agents without switching to a separate speech recognition service. Two local model families — Whisper and GigaAM — deliver text to supported Windows input fields or create drafts in the built-in editor.
+**ZeTer VoiceFlow** is an intelligent voice typing system for Windows. It combines local speech recognition, text processing, voice editing and insertion into the active application. Dictate AI-agent tasks, messages, documents and scripts, or prepare drafts in its built-in editor.
 
-After model installation, recognition does not require continuous internet access, a cloud account or an OpenAI API key.
+After model installation, core recognition works without internet access, a cloud account or an OpenAI API key. Ordinary dictation does not require Ollama or a separate language model.
+
+| **8 speech models** | **7 writing styles** | **CPU / NVIDIA CUDA** |
+| :---: | :---: | :---: |
+| Whisper and GigaAM | From verbatim to AI prompts | CUDA for Whisper |
+| **3 target-change policies** | **Voice commands** | **Local history** |
+| Pause, follow, draft | Punctuation and keyboard actions | Opt-in, off by default |
 
 ## Contents
 
-[Download](#download) · [Features](#features) · [Interface](#interface) · [Models](#recognition-models) · [First launch](#first-launch) · [Modes](#operating-modes) · [FAQ](#faq) · [Development](#development)
+[Download](#download) · [First launch](#first-launch) · [Features](#features) · [How it works](#how-it-works) · [Use cases](#use-cases) · [Seven writing styles](#seven-writing-styles) · [Recognition models](#recognition-models)
+
+[Operating modes](#operating-modes) · [Dictionary and voice templates](#dictionary-and-voice-templates) · [Built-in editor](#built-in-editor) · [Local AI and grammar](#local-ai-and-grammar) · [Interface](#interface) · [System requirements](#system-requirements) · [Privacy](#privacy)
+
+[Performance](#performance) · [Architecture and quality](#architecture-and-quality) · [FAQ](#faq) · [Development](#development) · [Documentation and support](#documentation-and-support) · [Author and license](#author-and-license)
 
 ## Download
 
@@ -54,6 +64,16 @@ After model installation, recognition does not require continuous internet acces
 
 Open the [Releases page](https://github.com/zeter1/ZeTer-VoiceFlow/releases), select the current stable release and download the ZIP under Assets. Extract the entire archive: keep the EXE beside the `_internal` folder. No separate Python installation is needed. The main window requires Microsoft Edge WebView2 Runtime; recognition models are installed separately.
 
+## First launch
+
+1. Download the ZIP from [Releases](https://github.com/zeter1/ZeTer-VoiceFlow/releases) and extract it completely.
+2. Start `ZeTer VoiceFlow.exe`.
+3. Choose a microphone in settings and check its input level.
+4. Open recognition models, install a suitable model, wait for validation and select it.
+5. Start with toggle recording and pause-based insertion. Place the cursor in the desired field.
+6. Press **Ctrl + Shift + Space** (default for fresh settings), speak a phrase, pause briefly and continue.
+7. Press the shortcut again to stop. The main-window record button creates a draft.
+
 ## Features
 
 | Feature | Benefit |
@@ -68,6 +88,186 @@ Open the [Releases page](https://github.com/zeter1/ZeTer-VoiceFlow/releases), se
 | ✨ Local Ollama | Optional additional text processing with a configured local model |
 | 🪟 Windows integration | System tray, compact mode, autostart and application profiles |
 | 🔒 Privacy | Local recognition; history disabled by default |
+| 🛡️ Target control | Three target-change policies and checks before insertion |
+| 📋 Formatting | Supported time corrections and numbered lists in draft/whole-phrase mode |
+| 🧾 Grammar | Optional local LanguageTool checking with Java |
+| 🕓 History | Search and reopen stored dictations when enabled |
+
+## How it works
+
+`Microphone → Whisper / GigaAM → text processing → target validation → editor or active Windows field`
+
+Audio is captured and recognized locally. The app applies text preferences, dictionary replacements and commands, then prepares the result for insertion. In pause-based mode, stable fragments are delivered during speech; already delivered text should not be duplicated when recording stops.
+
+## Use cases
+
+| Scenario | Example |
+|---|---|
+| Development and vibe coding | Dictate tasks and prompts for ChatGPT, Codex and other tools |
+| Document work | Emails, notes, reports and drafts |
+| Content creation | Articles, scripts and posts |
+| Everyday communication | Messages in browsers and messengers |
+
+### Development and vibe coding
+
+- Dictate tasks with Russian section labels for task, context, constraints and response format using the AI prompts style.
+- Prepare bug reports, requirements, notes and prompts for ChatGPT, Codex, Claude or Cursor.
+- Use Programming for filenames and supported spoken symbols, and the dictionary for library and API names.
+- Assign styles by application executable name; review the text before sending.
+
+These are ordinary dictation scenarios in compatible input fields, not direct API integrations or a guarantee of compatibility with every version of those applications.
+
+## Seven writing styles
+
+Choose a default style or assign different styles to individual applications. Core formatting rules run locally without generative AI.
+
+| Style (Russian UI name) | Purpose | Example input → output |
+|---|---|---|
+| Clean text (Чистый текст) | Filler removal, repetitions, punctuation and formatting | `текст` → `Текст` |
+| Conversation (Общение) | Casual messages | `Привет.` → `Привет` |
+| Business (Деловой стиль) | Formal greetings and wording | `Привет, Иван` → `Здравствуйте! … Иван` |
+| AI prompts (Для нейросетей) | Structure tasks, context and constraints | `Задача проверить данные` → `Задача: проверить данные` |
+| Programming (Программирование) | Spoken symbols and filenames | `api точка py` → `api.py` |
+| Script (Сценарий) | Scene, shot and narrator labels | `Кадр город` → `КАДР · город` |
+| Verbatim (Дословно) | Original recognition without styling | `э, ну это...` → unchanged |
+
+<details>
+<summary><strong>Smart formatting examples: time corrections and lists</strong></summary>
+
+**Time correction**
+
+> Встречаемся завтра в пять, нет, в шесть вечера.
+
+Result: **Встречаемся завтра в шесть вечера.** (Meet tomorrow at six, not five.)
+
+**Sequential numbering**
+
+> Пункт один купить хлеб пункт два забрать заказ
+
+Result:
+
+1. купить хлеб
+2. забрать заказ
+
+These transformations apply to drafts and whole-phrase delivery. Already inserted live text is not rewritten. Time correction is limited to supported patterns rather than arbitrary semantic mistakes.
+
+</details>
+
+Examples are based on the [formatting rules](voiceflow_app/core/writing.py) and [regression tests](tests/test_voiceflow_upgrade.py). Actual results depend on recognition, settings and context. Several formatting rules and the command vocabulary are Russian-specific; these examples do not imply equivalent behavior in every recognition language.
+
+## Recognition models
+
+| Engine | Languages | Device | When to try |
+|---|---|---|---|
+| Whisper | Multilingual | CPU / NVIDIA CUDA | Multiple languages and a choice of model sizes |
+| [GigaAM v3](https://huggingface.co/istupakov/gigaam-v3-onnx) | Russian | CPU, ONNX INT8 | Russian dictation; approximately 226 MB download |
+| [GigaAM v4](https://huggingface.co/istupakov/gigaam-v4-onnx) | Russian and English | CPU, ONNX INT8 | CPU dictation; approximately 253 MB download |
+
+**Whisper:** `tiny`, `base`, `small`, `medium`, `large-v3`, `large-v3-turbo`.
+
+| Scenario | Suggested starting point |
+|---|---|
+| Lower-powered CPU | Whisper tiny/base; compare with GigaAM for Russian |
+| Russian speech without NVIDIA | GigaAM v4, then v3 or Whisper small for comparison |
+| Powerful CPU | Whisper small or GigaAM, based on the speed test |
+| NVIDIA GPU | Whisper automatic mode; medium or large-v3 if memory permits |
+
+The model catalogue supports installation, cancellation, local file validation and a speed test using a built-in audio sample. Faster, Balanced and Quality profiles apply to Whisper. Automatic mode can fall back to CPU if CUDA validation fails; try INT8 + FP32 if recognition returns empty or repeated text. Actual latency depends on hardware, model, pauses and target application. GigaAM models are developed by Sber and provided in ONNX format by istupakov; no GigaChat account is required.
+
+### All eight models
+
+| Model | Languages | Device | File-size reference |
+|---|---|---|---:|
+| Whisper tiny | Multilingual | CPU / CUDA | ≥ 70 MB |
+| Whisper base | Multilingual | CPU / CUDA | ≥ 140 MB |
+| Whisper small | Multilingual | CPU / CUDA | ≥ 470 MB |
+| Whisper medium | Multilingual | CPU / CUDA | ≥ 1,500 MB |
+| Whisper large-v3-turbo | Multilingual | CPU / CUDA | ≥ 1,450 MB |
+| Whisper large-v3 | Multilingual | CPU / CUDA | ≥ 3,000 MB |
+| GigaAM v3 | Russian | CPU / INT8 | ~226 MB |
+| GigaAM v4 | Russian / English | CPU / INT8 | ~253 MB |
+
+Whisper figures are **minimum model.bin validation thresholds from the code**, not complete download sizes or RAM/VRAM requirements. GigaAM figures are approximate download sizes. Whisper language choices in the UI: auto, Russian, English, Spanish, German and French. GigaAM language coverage is determined by the model.
+
+[Model catalogue](voiceflow_app/services/models.py) · [GigaAM implementation](voiceflow_app/services/gigaam.py)
+
+## Operating modes
+
+| Setting | Behavior |
+|---|---|
+| Toggle / two presses | Press once to start and again to stop |
+| Hold | Record until the keys are released, then deliver the result |
+| Pause-based insertion | Insert stable fragments during speech |
+| Complete phrase | Deliver the result after recording stops |
+| Pause until return | Pause insertion when the target changes; default for fresh settings |
+| Follow cursor | Subsequent phrases may go to the new field; switch after the previous phrase appears |
+| Standard · Ctrl + V | Uses the Windows clipboard; the latest phrase may remain there |
+| Type without clipboard | Alternative for short lines; compatibility depends on target app |
+| Continue in draft | After the target changes, recording continues in the draft; start a new dictation for another external target |
+
+If a phrase could not be inserted because of timing or a window change, recover it manually using the copy-phrase control.
+
+### Voice commands
+
+The implemented command vocabulary uses Russian spoken phrases. Speak the command separately or at a supported phrase boundary.
+
+| Say in Russian | Action |
+|---|---|
+| «Новая строка» / «Новый абзац» | New line / paragraph |
+| «Точка», «Запятая», «Вопросительный знак», «Восклицательный знак» | Punctuation |
+| «Пробел» / «Табуляция» | Space / Tab |
+| «Команда удали символ» / «Команда удали слово» | Backspace / Ctrl+Backspace |
+| «Команда отмени» | Ctrl+Z |
+| «Команда выдели все» | Ctrl+A |
+| «Команда скопируй» / «Команда вставь» | Ctrl+C / Ctrl+V |
+| «Команда сохрани» | Ctrl+S |
+| «Команда в начало строки» / «Команда в конец строки» | Home / End |
+| «Команда вверх», «Команда вниз», «Команда влево», «Команда вправо» | Arrow keys |
+| «Команда удали строку» / «Команда очисти поле» | Delete line / clear field |
+| «Команда отправь сообщение» | Enter — effect depends on target app |
+
+Keyboard actions require the prefix «команда» by default. The Commands screen can preview recognition without actual key presses. Verify the target before deleting or sending. Text insertion and command execution are separate; a failed insertion blocks the trailing command. [Command vocabulary](voiceflow_app/voice_commands.py).
+
+## Dictionary and voice templates
+
+| Tool | Example configuration |
+|---|---|
+| Custom terms | ChatGPT, TypeScript, ZeTer VoiceFlow |
+| Spoken spelling replacement | `войс флоу` → `VoiceFlow` |
+| Voice template | `вставь портфолио` → `My work — https://dkoles.com/` |
+| Per-app styles | `telegram.exe` → Conversation |
+| Remember correction | Save a corrected spelling through the editor |
+
+These replacements and templates are configured by the user. Multiline templates are supported; longest matches take priority, replacements are literal and single-pass, and they cannot trigger new keyboard commands. User replacements work with both speech-model families.
+
+## Built-in editor
+
+The editor is a workspace for reviewing dictation and preparing text before moving it to another application.
+
+| Feature | Purpose |
+|---|---|
+| Ready text / Original / Changes | Compare the result with recognized speech |
+| Process | Reapply the selected style to the original |
+| Search and replace | Find and replace one or all matches |
+| Undo / Redo | Manage draft edits |
+| Remember correction | Save a custom replacement |
+| Restore previous text | Restore prior text when available |
+| Copy / Save TXT | Transfer or export the result |
+
+The Record button in the main window creates a draft. Use the global shortcut to dictate directly into another application.
+
+## Local AI and grammar
+
+**Ollama is an optional manual preview.** Speech recognition and basic styles work without it.
+
+1. Install [Ollama](https://ollama.com/) and obtain a suitable local text model.
+2. Ensure its local service is running on `127.0.0.1:11434`.
+3. Enable Ollama preview in ZeTer VoiceFlow and enter the exact installed model name, for example `qwen3:4b`.
+4. Prepare a draft, click Local AI, and review the result before applying it.
+
+VoiceFlow checks whether the model is installed and rejects detected remote models. Text is sent to the local service only on explicit request. The Ollama model is separate from the speech model.
+
+**LanguageTool:** optional grammar checking is available through Process when enabled. Java is required, and the first use may download language files. Basic formatting works independently.
 
 ## Interface
 
@@ -115,39 +315,18 @@ Microphone, shortcuts, recording modes and text delivery.
 
 <p align="center"><img src="docs/Screenshots/07-settings.png" alt="Settings" width="100%"></p>
 
-## How it works
+### Appearance settings
 
-`Microphone → Whisper / GigaAM → text processing → target validation → editor or active Windows field`
-
-Audio is captured and recognized locally. The app applies text preferences, dictionary replacements and commands, then prepares the result for insertion. In pause-based mode, stable fragments are delivered during speech; already delivered text should not be duplicated when recording stops.
-
-## Recognition models
-
-| Engine | Languages | Device | When to try |
-|---|---|---|---|
-| Whisper | Multilingual | CPU / NVIDIA CUDA | Multiple languages and a choice of model sizes |
-| [GigaAM v3](https://huggingface.co/istupakov/gigaam-v3-onnx) | Russian | CPU, ONNX INT8 | Russian dictation; approximately 226 MB download |
-| [GigaAM v4](https://huggingface.co/istupakov/gigaam-v4-onnx) | Russian and English | CPU, ONNX INT8 | CPU dictation; approximately 253 MB download |
-
-**Whisper:** `tiny`, `base`, `small`, `medium`, `large-v3`, `large-v3-turbo`.
-
-| Scenario | Suggested starting point |
+| Setting | Options |
 |---|---|
-| Lower-powered CPU | Whisper tiny/base; compare with GigaAM for Russian |
-| Russian speech without NVIDIA | GigaAM v4, then v3 or Whisper small for comparison |
-| Powerful CPU | Whisper small or GigaAM, based on the speed test |
-| NVIDIA GPU | Whisper automatic mode; medium or large-v3 if memory permits |
+| Theme | System, light, dark |
+| Editor text size | 14–32 |
+| Mini panel | Mini, compact, with last phrase |
+| Panel opacity | 40–100% |
+| Placement | Drag and pin above other windows |
+| Windows startup | Wait in the tray for a shortcut, without automatic recording |
 
-The model catalogue supports installation, cancellation, local file validation and a speed test using a built-in audio sample. Faster, Balanced and Quality profiles apply to Whisper. Automatic mode can fall back to CPU if CUDA validation fails; try INT8 + FP32 if recognition returns empty or repeated text. Actual latency depends on hardware, model, pauses and target application. GigaAM models are developed by Sber and provided in ONNX format by istupakov; no GigaChat account is required.
-
-## Use cases
-
-| Scenario | Example |
-|---|---|
-| Development and vibe coding | Dictate tasks and prompts for ChatGPT, Codex and other tools |
-| Document work | Emails, notes, reports and drafts |
-| Content creation | Articles, scripts and posts |
-| Everyday communication | Messages in browsers and messengers |
+The wide mini panel displays the last recognized phrase, which may be visible to others.
 
 ## System requirements
 
@@ -163,39 +342,6 @@ The model catalogue supports installation, cancellation, local file validation a
 
 No fixed minimum RAM/VRAM or guaranteed recognition speed is claimed: requirements depend on the selected model and hardware.
 
-## First launch
-
-1. Download the ZIP from [Releases](https://github.com/zeter1/ZeTer-VoiceFlow/releases) and extract it completely.
-2. Start `ZeTer VoiceFlow.exe`.
-3. Choose a microphone in settings and check its input level.
-4. Open recognition models, install a suitable model, wait for validation and select it.
-5. Start with toggle recording and pause-based insertion. Place the cursor in the desired field.
-6. Press **Ctrl + Shift + Space** (default for fresh settings), speak a phrase, pause briefly and continue.
-7. Press the shortcut again to stop. The main-window record button creates a draft.
-
-## Operating modes
-
-| Setting | Behavior |
-|---|---|
-| Toggle / two presses | Press once to start and again to stop |
-| Hold | Record until the keys are released, then deliver the result |
-| Pause-based insertion | Insert stable fragments during speech |
-| Complete phrase | Deliver the result after recording stops |
-| Pause until return | Pause insertion when the target changes; default for fresh settings |
-| Follow cursor | Subsequent phrases may go to the new field; switch after the previous phrase appears |
-| Standard · Ctrl + V | Uses the Windows clipboard; the latest phrase may remain there |
-| Type without clipboard | Alternative for short lines; compatibility depends on target app |
-
-If a phrase could not be inserted because of timing or a window change, recover it manually using the copy-phrase control.
-
-### Voice commands
-
-Commands cover periods, commas, question and exclamation marks, new lines and paragraphs, space and Tab, Backspace, word deletion, undo, select all, copy, paste, save, cursor movement and clearing a line or field. Keyboard actions require the command prefix by default. Check the Commands screen for the actual supported spoken vocabulary.
-
-### Editor and Ollama
-
-Compare the original text with edits, choose a writing style, use per-application profiles, dictionary entries, voice templates, search and replacement. Export text as TXT. Optional local Ollama processing requires a separately configured local model. History can be enabled with a configurable retention period.
-
 ## Privacy
 
 - Core recognition runs locally after model installation; no OpenAI API key is required.
@@ -203,6 +349,48 @@ Compare the original text with edits, choose a writing style, use per-applicatio
 - Settings and operational logs stay on the computer. New logs exclude dictated text.
 - Standard insertion may modify the Windows clipboard; use the alternative mode when appropriate.
 - Review diagnostic files for private information before sharing. See [SECURITY.md](SECURITY.md).
+
+### Where data is stored
+
+| Data | Storage |
+|---|---|
+| Current dictation audio | In memory |
+| Settings, dictionary and templates | `voiceflow_settings/settings.json` |
+| Optional text history | `voiceflow_settings/history.sqlite3` |
+| Diagnostics | `Логи проблем/_last_run/` and individual run directories |
+
+History supports 24 hours, 7 days, 30 days or indefinite retention. Disabling history stops new records but does not automatically erase existing entries; delete them in History. The database has no separate encryption. Consider Windows clipboard history and sync; older logs may contain dictated text. Enabling LanguageTool may require initial downloads.
+
+## Performance
+
+The built-in Measure speed action times a repeat recognition of a prepared test recording. This helps compare models on one computer, but does not measure full speech-to-insertion latency.
+
+Use identical audio, language, device, precision settings and VAD for comparisons. Record cold startup, warmed recognition time, insertion latency, RAM/VRAM and recognition errors separately.
+
+**Comparable public benchmarks for all eight models have not yet been published.** Model size, speed presets and CI results do not guarantee performance on a specific PC.
+
+## Architecture and quality
+
+```mermaid
+flowchart TD
+    A["Microphone · Audio Service"] --> B["Session Controller"]
+    B --> C["Realtime Worker"]
+    C --> D["Whisper / CTranslate2"]
+    C --> E["GigaAM / ONNX Runtime"]
+    D --> F["Text Pipeline"]
+    E --> F
+    F --> G["Styles · dictionary · commands"]
+    G --> H["Delivery / Focus Guard"]
+    H --> I["Active Windows field"]
+    G --> J["Built-in editor"]
+    J -. "Manual preview" .-> K["Local Ollama"]
+```
+
+Simplified diagram. The core is separated from Windows adapters, and session management and worker messages have dedicated contracts. Target checks, fragment deduplication, final audio draining, settings recovery and single-instance protection are implemented.
+
+**Verification:** Python compilation → offline regressions → PyInstaller for package builds → packaged self-test → Portable ZIP + SHA-256 → stable release. Documentation-only changes do not trigger builds. Automated checks do not replace testing real microphones, CUDA, physical shortcuts or third-party applications.
+
+[Architecture](docs/ARCHITECTURE.md) · [Realtime pipeline](docs/REALTIME_PIPELINE.md) · [Tests](tests/) · [GitHub Actions](https://github.com/zeter1/ZeTer-VoiceFlow/actions)
 
 ## FAQ
 
@@ -234,6 +422,40 @@ Check that the archive was fully extracted, the _internal folder is beside the E
 <summary><strong>Where are settings and diagnostic logs?</strong></summary>
 
 Settings: `voiceflow_settings/settings.json`. Logs: `Логи проблем/run_YYYY-MM-DD_HH-MM-SS_PID/`. Latest run: `Логи проблем/_last_run/`. The legacy voiceflow_logs folder is not automatically deleted.
+
+</details>
+
+<details>
+<summary><strong>How do I verify the downloaded ZIP?</strong></summary>
+
+Run in PowerShell:
+
+```powershell
+Get-FileHash .\ZeTer-VoiceFlow-Windows-x64.zip -Algorithm SHA256
+```
+
+Compare Hash with the SHA-256 file from the same [release](https://github.com/zeter1/ZeTer-VoiceFlow/releases). A match verifies consistency with the published checksum, not trust in the publisher.
+
+</details>
+
+<details>
+<summary><strong>How do I disable text transformations?</strong></summary>
+
+Select Verbatim or disable insertion of edited text for external dictation. Disable voice commands separately if needed.
+
+</details>
+
+<details>
+<summary><strong>What if CUDA fails or recognition repeats text?</strong></summary>
+
+Try Auto, INT8 + FP32 or CPU. Check the NVIDIA driver and required CUDA/cuDNN components, then run the built-in check. For Russian speech without CUDA, try GigaAM.
+
+</details>
+
+<details>
+<summary><strong>How do I move settings to another computer?</strong></summary>
+
+Close the app, back up `voiceflow_settings` and copy it to the new extracted copy. If history is enabled, this folder contains personal text; transfer only necessary data. You may need to select the microphone or install models again on the new PC.
 
 </details>
 
