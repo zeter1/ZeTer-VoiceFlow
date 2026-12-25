@@ -1,246 +1,303 @@
-**Язык / Language:** **Русский** · [English](README_EN.md)
+<p align="center">
+  <img src="docs/voiceflow-banner.svg" alt="ZeTer VoiceFlow — local speech to text" width="100%">
+</p>
 
-# ZeTer VoiceFlow
+<h1 align="center">ZeTer VoiceFlow</h1>
+<p align="center"><strong>Говорите. Диктуйте. Создавайте.</strong><br>
+Локальный голосовой ввод и интеллектуальная обработка текста для Windows.</p>
 
-**ZeTer VoiceFlow** — офлайн-приложение для голосового ввода текста в Windows на Python и `faster-whisper`. Оно слушает микрофон, локально распознаёт речь и вставляет подтверждённые фрагменты прямо в то поле ввода, которое находится в фокусе.
+<p align="center">
+  <strong>Русский</strong> · <a href="README_EN.md">English</a>
+</p>
 
-Программа не требует API-ключ OpenAI для распознавания речи и после загрузки модели выполняет транскрибацию локально на компьютере.
+<p align="center">
+  <a href="https://github.com/zeter1/ZeTer-VoiceFlow/releases"><img src="https://img.shields.io/badge/Скачать%20для%20Windows-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="Скачать для Windows"></a>
+  <a href="https://dkoles.com/"><img src="https://img.shields.io/badge/Сайт%20автора-334155?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Сайт автора"></a>
+</p>
 
-## Скачать готовую Windows-версию
+<p align="center">
+  <a href="https://github.com/zeter1/ZeTer-VoiceFlow/releases"><img alt="Релиз" src="https://img.shields.io/github/v/release/zeter1/ZeTer-VoiceFlow?style=flat-square&color=2563eb"></a>
+  <a href="https://github.com/zeter1/ZeTer-VoiceFlow/releases"><img alt="Скачивания" src="https://img.shields.io/github/downloads/zeter1/ZeTer-VoiceFlow/total?style=flat-square&color=0891b2"></a>
+  <a href="https://github.com/zeter1/ZeTer-VoiceFlow/actions"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/zeter1/ZeTer-VoiceFlow/python-check.yml?branch=main&style=flat-square"></a>
+  <a href="https://github.com/zeter1/ZeTer-VoiceFlow/commits/main"><img alt="Обновление" src="https://img.shields.io/github/last-commit/zeter1/ZeTer-VoiceFlow/main?style=flat-square&color=64748b"></a>
+  <a href="https://github.com/zeter1/ZeTer-VoiceFlow"><img alt="Размер репозитория" src="https://img.shields.io/github/repo-size/zeter1/ZeTer-VoiceFlow?style=flat-square"></a>
+  <a href="https://github.com/zeter1/ZeTer-VoiceFlow/stargazers"><img alt="Звёзды" src="https://img.shields.io/github/stars/zeter1/ZeTer-VoiceFlow?style=flat-square"></a>
+  <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-0078D4?style=flat-square&logo=windows">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.11--3.13-3776AB?style=flat-square&logo=python&logoColor=white">
+  <img alt="Offline" src="https://img.shields.io/badge/Recognition-Offline-15803d?style=flat-square">
+</p>
 
-Готовая Windows-сборка с **`ZeTer VoiceFlow.exe`** публикуется на странице [GitHub Releases](https://github.com/zeter1/ZeTer-VoiceFlow/releases) в portable-архиве `ZeTer-VoiceFlow-Windows-x64.zip`.
+---
 
-Распакуйте архив целиком и запускайте `ZeTer VoiceFlow.exe`. Устанавливать Python и Python-зависимости проекта отдельно не нужно. Рядом с ZIP публикуется SHA-256.
+## О программе
 
-> При первом использовании выбранная Whisper-модель загружается отдельно. Для NVIDIA GPU по-прежнему нужны совместимые драйвер, CUDA/cuDNN-компоненты; CPU-режим не требует NVIDIA.
+**ZeTer VoiceFlow** превращает речь в текст непосредственно на компьютере. Диктуйте сообщения, документы, статьи или промпты для AI-агентов, не переключаясь на отдельный сервис распознавания. Программа использует два семейства локальных моделей — Whisper и GigaAM — и может вставлять текст в поддерживаемые поля Windows либо создавать черновик в собственном редакторе.
 
+После установки модели распознавание не требует постоянного интернета, облачного аккаунта или ключа OpenAI API. 
 
-## Скриншоты программы
+## Содержание
 
-### Диктовка
+[Скачать](#скачать) · [Возможности](#возможности) · [Интерфейс](#интерфейс) · [Модели](#модели-распознавания) · [Первый запуск](#первый-запуск) · [Режимы работы](#режимы-работы) · [FAQ](#faq) · [Разработка](#разработка)
 
-![Диктовка](docs/Screenshots/01-dictation.png)
+## Скачать
 
-### Редактор текста
+<p align="center"><a href="https://github.com/zeter1/ZeTer-VoiceFlow/releases"><img src="https://img.shields.io/badge/Скачать%20ZeTer%20VoiceFlow-Windows%20x64-2563eb?style=for-the-badge&logo=windows&logoColor=white" alt="Скачать ZeTer VoiceFlow"></a></p>
 
-![Редактор текста](docs/Screenshots/02-editor.png)
+| Параметр | Описание |
+|---|---|
+| Платформа | Windows x64 |
+| Формат | Portable ZIP |
+| Архив | `ZeTer-VoiceFlow-Windows-x64.zip` |
+| Запуск | `ZeTer VoiceFlow.exe` |
+| Контрольная сумма | SHA-256 публикуется рядом с архивом |
+| Версии | [Все стабильные и предыдущие релизы](https://github.com/zeter1/ZeTer-VoiceFlow/releases) |
 
-### Модели распознавания
-
-![Модели распознавания](docs/Screenshots/03-models.png)
-
-### Словарь
-
-![Словарь](docs/Screenshots/04-dictionary.png)
-
-### Голосовые команды
-
-![Голосовые команды](docs/Screenshots/05-commands.png)
-
-### Компактный режим
-
-![Компактный режим](docs/Screenshots/06-compact.png)
-
-### Настройки
-
-![Настройки](docs/Screenshots/07-settings.png)
-
-## Что демонстрирует проект
-
-- построение real-time speech pipeline с локальным распознаванием речи;
-- работу `faster-whisper` в режимах CPU и NVIDIA CUDA;
-- потоковую обработку аудио без ожидания конца всей диктовки;
-- интеграцию с Windows: глобальные hotkeys, активное поле ввода, tray и автозапуск;
-- headless realtime worker с отдельными frame-cursor/retry/message contracts;
-- dependency-inverted text/voice delivery через тестируемые application ports;
-- координацию фоновых задач, очередей и пользовательского интерфейса;
-- privacy-first подход: распознавание после загрузки модели выполняется локально;
-- отдельную диагностику для hotkeys, записи, распознавания и вставки текста.
+Откройте [страницу Releases](https://github.com/zeter1/ZeTer-VoiceFlow/releases), выберите актуальный стабильный релиз и скачайте ZIP из раздела Assets. Распакуйте архив полностью: EXE должен находиться рядом с папкой `_internal`. Отдельная установка Python не нужна. Для главного окна необходим Microsoft Edge WebView2 Runtime, а модели распознавания устанавливаются отдельно.
 
 ## Возможности
 
-- локальное распознавание речи через `faster-whisper`;
-- голосовой ввод в реальном времени;
-- вставка текста в текущее активное поле ввода;
-- переключение между приложениями во время одной сессии диктовки;
-- настраиваемая глобальная горячая клавиша;
-- выбор микрофона;
-- режимы CPU и NVIDIA CUDA;
-- выбор Whisper-модели и профиля качества/скорости;
-- голосовые команды для пунктуации и редактирования;
-- опциональная локальная коррекция текста через `language-tool-python`;
-- нативная Windows-вставка с резервными методами;
-- системный трей и фоновая работа;
-- автозапуск через `HKCU\Run`;
-- подробная диагностика горячих клавиш, записи, распознавания и вставки.
+| Функция | Что она даёт |
+|---|---|
+| 🎙️ Голосовой ввод | Диктовка в активное поле или в черновик программы |
+| 🧠 Два движка, восемь моделей | Шесть моделей Whisper и две GigaAM, локальная установка и проверка |
+| ⚡ CPU и NVIDIA CUDA | Работа без дискретной видеокарты или ускорение Whisper на совместимой GPU |
+| ⌨️ Горячие клавиши | Два нажатия либо удержание, настройка сочетания |
+| 📝 Редактор | Семь стилей, сравнение исходника и правок, поиск, замена и TXT |
+| 📚 Словарь и шаблоны | Пользовательские замены, голосовые шаблоны, списки |
+| 🎛️ Голосовые команды | Пунктуация, редактирование и защищённые клавиатурные действия |
+| ✨ Локальная Ollama | Необязательная дополнительная обработка текста при наличии локальной модели |
+| 🪟 Интеграция с Windows | Трей, компактный режим, автозапуск, профили приложений |
+| 🔒 Конфиденциальность | Локальное распознавание, история выключена по умолчанию |
 
-## Установка
+## Интерфейс
 
-1. Установите x64-версию Python 3.11–3.13 для Windows.
-2. Скачайте проект через **Code → Download ZIP** или Git:
+Семь реальных скриншотов программы с демонстрационными данными. Изображения расположены в одну колонку; нажмите на любое для просмотра оригинала.
 
-```bash
-git clone https://github.com/zeter1/ZeTer-VoiceFlow.git
-cd ZeTer-VoiceFlow
-```
+### 1. Диктовка
 
-3. Создайте виртуальное окружение и установите зависимости:
+Основное окно: микрофон, режим записи, распознавание и подготовка черновика.
+
+<p align="center"><img src="docs/Screenshots/01-dictation.png" alt="Диктовка" width="100%"></p>
+
+### 2. Редактор текста
+
+Исходный текст и правки, стили, поиск, замена и экспорт.
+
+<p align="center"><img src="docs/Screenshots/02-editor.png" alt="Редактор текста" width="100%"></p>
+
+### 3. Модели распознавания
+
+Каталог Whisper и GigaAM, установка моделей, проверка и измерение скорости.
+
+<p align="center"><img src="docs/Screenshots/03-models.png" alt="Модели распознавания" width="100%"></p>
+
+### 4. Словарь
+
+Пользовательские замены для имён, терминов и сложных слов.
+
+<p align="center"><img src="docs/Screenshots/04-dictionary.png" alt="Словарь" width="100%"></p>
+
+### 5. Голосовые команды
+
+Управление пунктуацией, переносами и действиями клавиатуры.
+
+<p align="center"><img src="docs/Screenshots/05-commands.png" alt="Голосовые команды" width="100%"></p>
+
+### 6. Компактный режим
+
+Панель с таймером, индикатором звука и целью ввода.
+
+<p align="center"><img src="docs/Screenshots/06-compact.png" alt="Компактный режим" width="100%"></p>
+
+### 7. Настройки
+
+Микрофон, горячие клавиши, режимы записи и доставки текста.
+
+<p align="center"><img src="docs/Screenshots/07-settings.png" alt="Настройки" width="100%"></p>
+
+## Как это работает
+
+`Микрофон → Whisper / GigaAM → обработка текста → проверка цели → редактор или активное поле Windows`
+
+Программа захватывает звук, локально распознаёт речь, применяет настройки текста, словарь и команды, затем подготавливает результат к вставке. При режиме вставки по паузам подтверждённые фрагменты отправляются во время диктовки; уже отправленный текст не должен дублироваться при остановке.
+
+## Модели распознавания
+
+| Движок | Языки | Устройство | Когда попробовать |
+|---|---|---|---|
+| Whisper | Многоязычный | CPU / NVIDIA CUDA | Разные языки, выбор размера и качества |
+| [GigaAM v3](https://huggingface.co/istupakov/gigaam-v3-onnx) | Русский | CPU, ONNX INT8 | Русская диктовка; загрузка около 226 МБ |
+| [GigaAM v4](https://huggingface.co/istupakov/gigaam-v4-onnx) | Русский и английский | CPU, ONNX INT8 | Диктовка на CPU; загрузка около 253 МБ |
+
+**Whisper:** `tiny`, `base`, `small`, `medium`, `large-v3`, `large-v3-turbo`.
+
+| Сценарий | Рекомендация для начала |
+|---|---|
+| Слабый CPU | Whisper tiny/base; для русского сравните с GigaAM |
+| Русская речь без NVIDIA | GigaAM v4, затем v3 или Whisper small для сравнения |
+| Производительный CPU | Whisper small или GigaAM, по результатам замера |
+| NVIDIA GPU | Whisper в автоматическом режиме; medium или large-v3 при достаточной памяти |
+
+Каталог моделей позволяет установить модель, отменить загрузку, проверить файлы и измерить скорость на встроенной тестовой записи. Профили «Быстрее», «Баланс» и «Точнее» относятся к Whisper. При проблемах CUDA в авторежиме возможен переход на CPU; при пустых ответах или повторах можно попробовать INT8 + FP32. Фактическая задержка зависит от устройства, модели, пауз и целевого приложения. GigaAM — модели Сбера в ONNX-представлении от istupakov; аккаунт GigaChat не нужен.
+
+## Для кого
+
+| Сценарий | Пример |
+|---|---|
+| Разработка и вайбкодинг | Диктовка задач и промптов для ChatGPT, Codex и других инструментов |
+| Работа с документами | Письма, заметки, отчёты и черновики |
+| Создание контента | Статьи, сценарии и публикации |
+| Повседневное общение | Сообщения в браузере и мессенджерах |
+
+## Системные требования
+
+| Компонент | Требования |
+|---|---|
+| ОС | Windows x64, совместимая с WebView2 Runtime |
+| Микрофон | Рабочее устройство ввода с разрешением Windows |
+| Интерфейс | Microsoft Edge WebView2 Runtime |
+| Процессор | CPU-режим работает без NVIDIA; скорость зависит от модели |
+| Видеокарта | Необязательна; для CUDA нужны совместимые NVIDIA, драйвер и CUDA/cuDNN |
+| Диск и интернет | Место для архива, распакованных файлов и выбранных моделей; интернет для их установки |
+| Python | Только для запуска из исходников: x64 Python 3.11–3.13 |
+
+Точные минимальные RAM/VRAM и гарантированная скорость не заявляются: они зависят от выбранной модели и оборудования.
+
+## Первый запуск
+
+1. Скачайте ZIP со [страницы Releases](https://github.com/zeter1/ZeTer-VoiceFlow/releases) и распакуйте полностью.
+2. Запустите `ZeTer VoiceFlow.exe`.
+3. В настройках выберите микрофон и проверьте уровень сигнала.
+4. Откройте «Модели распознавания», установите подходящую модель, дождитесь проверки файлов и выберите её.
+5. Для начала используйте «Два нажатия» и «По паузам во время речи». Поставьте курсор в нужное поле.
+6. Нажмите **Ctrl + Shift + Пробел** (по умолчанию для новой конфигурации), произнесите фразу, сделайте короткую паузу и продолжайте.
+7. Повторно нажмите сочетание для завершения. Кнопка записи в главном окне предназначена для создания черновика.
+
+## Режимы работы
+
+| Настройка | Поведение |
+|---|---|
+| Два нажатия | Одно нажатие начинает запись, второе завершает |
+| Удержание | Запись до отпускания клавиш, результат после отпускания |
+| По паузам | Вставка стабильных фрагментов во время речи |
+| Готовая фраза | Вставка результата после остановки |
+| Пауза до возврата | Вставка приостанавливается при смене цели; значение по умолчанию для новых настроек |
+| Следовать за курсором | Последующие фразы могут направляться в новое поле; переключайтесь после появления предыдущей |
+| Обычный · Ctrl + V | Использует буфер обмена Windows; в нём может остаться последняя фраза |
+| Печатать без буфера | Альтернатива для коротких строк; совместимость зависит от приложения |
+
+При задержке или смене окна невставленную фразу можно восстановить вручную через «Скопировать фразу».
+
+### Голосовые команды
+
+Поддерживаются точка, запятая, вопросительный и восклицательный знаки, новая строка и абзац, пробел и Tab, Backspace, удаление слова, отмена, выделение всего, копирование, вставка, сохранение, перемещение курсора и очистка строки или поля. Для клавиатурных действий по умолчанию используется слово «команда». Проверьте распознавание конкретного действия в разделе «Команды».
+
+### Редактор и Ollama
+
+Сравнивайте исходный текст с правками, выбирайте стиль, используйте профили для приложений, словарь, голосовые шаблоны и поиск с заменой. Экспорт доступен в TXT. Дополнительная обработка через локальную Ollama необязательна и требует отдельно настроенной локальной модели. Историю можно включить и настроить срок хранения.
+
+## Конфиденциальность
+
+- Основное распознавание выполняется локально после установки модели; ключ OpenAI API не требуется.
+- Аудио диктовки обрабатывается в памяти; история изначально выключена.
+- Настройки и рабочие логи хранятся на компьютере. Новые журналы исключают содержание диктовки.
+- Обычная вставка может изменить буфер обмена Windows; при необходимости используйте альтернативный режим.
+- Перед отправкой диагностики проверьте файлы на наличие приватных данных. Подробнее: [SECURITY.md](SECURITY.md).
+
+## FAQ
+
+<details>
+<summary><strong>Нужен ли интернет для диктовки?</strong></summary>
+
+После установки модели распознавание работает локально. Интернет необходим для первоначальной установки моделей и получения обновлений.
+
+</details>
+<details>
+<summary><strong>Нужна ли видеокарта NVIDIA?</strong></summary>
+
+Нет. Whisper и GigaAM поддерживают CPU; CUDA — дополнительное ускорение Whisper.
+
+</details>
+<details>
+<summary><strong>Почему текст не появился в другом окне?</strong></summary>
+
+Проверьте режим смены цели и совместимость поля ввода. По умолчанию новая конфигурация ставит вставку на паузу. Невставленный фрагмент можно скопировать вручную.
+
+</details>
+<details>
+<summary><strong>Почему не запускается главное окно?</strong></summary>
+
+Проверьте, что архив распакован целиком, папка _internal находится рядом с EXE и установлен WebView2 Runtime.
+
+</details>
+<details>
+<summary><strong>Где настройки и диагностика?</strong></summary>
+
+Настройки: `voiceflow_settings/settings.json`. Логи: `Логи проблем/run_YYYY-MM-DD_HH-MM-SS_PID/`. Последний запуск: `Логи проблем/_last_run/`. Старая папка voiceflow_logs не удаляется автоматически.
+
+</details>
+
+## Разработка
+
+**Технологии:** Python, faster-whisper / CTranslate2, GigaAM / ONNX Runtime, WebView2, Windows API, PyInstaller и GitHub Actions.
+
+<details>
+<summary><strong>Запуск из исходников</strong></summary>
+
+Для Windows установите Python x64 3.11–3.13 и WebView2 Runtime.
 
 ```powershell
+git clone https://github.com/zeter1/ZeTer-VoiceFlow.git
+cd ZeTer-VoiceFlow
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 py -m pip install --upgrade pip setuptools wheel
 py -m pip install -r requirements.txt
-```
-
-Для ускорения на NVIDIA GPU рекомендуется актуальный драйвер NVIDIA и совместимая CUDA/cuDNN-конфигурация, описанная в документации проекта.
-
-При первом использовании выбранная Whisper-модель может быть загружена автоматически.
-
-## Запуск
-
-```powershell
 py voiceflow.py
 ```
 
-## Как пользоваться
+Для CUDA потребуется совместимое окружение NVIDIA. Модели устанавливаются через каталог программы.
 
-1. Запустите VoiceFlow.
-2. В настройках выберите микрофон, модель Whisper и режим CPU или CUDA.
-3. Установите курсор в любое поле ввода — например, в браузере, Telegram, ChatGPT, документе или редакторе кода.
-4. Нажмите глобальную горячую клавишу. Для новой конфигурации базовое значение — Ctrl+Shift+Space; клавишу можно изменить в интерфейсе.
-5. Говорите обычным голосом.
-6. Стабильные распознанные фрагменты будут вставляться в активное поле по мере диктовки.
-7. Можно переключиться в другое приложение или поле — следующие фрагменты пойдут уже туда.
-8. Нажмите горячую клавишу повторно, чтобы остановить запись.
+</details>
+<details>
+<summary><strong>Архитектура и проверка</strong></summary>
 
-Программа специально не вставляет весь текст повторно после остановки, чтобы не дублировать уже отправленные фрагменты.
-
-## Архитектура
-
-Основной поток данных:
-
-```text
-microphone
-   ↓
-audio capture
-   ↓
-headless realtime worker
-   ↓
-realtime audio statistics + commit / pause policy
-   ↓
-faster-whisper inference
-   ↓
-worker cleanup + deduplication
-   ↓
-typed worker queue + stale-session gate
-   ↓
-headless text commit / punctuation / command plan
-   ↓
-headless delivery controller + injected ports
-   ↓
-exact Windows paste / voice-action adapter
-   ↓
-active application
-```
-
-Подробно границы подсистем, lifecycle диктовки, CPU/CUDA paths, deduplication и insertion layer описаны в [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Для ChatGPT/Codex есть отдельная карта: [`AGENTS.md`](AGENTS.md) + [`docs/AI_CONTEXT.md`](docs/AI_CONTEXT.md) + [`docs/IMPORT_BOUNDARIES.md`](docs/IMPORT_BOUNDARIES.md) + [`docs/APPLICATION_SESSION.md`](docs/APPLICATION_SESSION.md) + [`docs/REALTIME_PIPELINE.md`](docs/REALTIME_PIPELINE.md) + [`docs/REALTIME_TEXT_COMMIT.md`](docs/REALTIME_TEXT_COMMIT.md) + [`docs/DELIVERY_PORTS.md`](docs/DELIVERY_PORTS.md).
-
-## Конфиденциальность
-
-После загрузки модели Whisper:
-
-- распознавание выполняется локально;
-- API-ключ OpenAI не требуется;
-- записанное аудио не отправляется в OpenAI API;
-- рабочие настройки и логи остаются на компьютере пользователя.
-
-Перед публикацией диагностических файлов рекомендуется проверить, что они не содержат личный текст диктовки или другие пользовательские данные. Дополнительные рекомендации: [`SECURITY.md`](SECURITY.md).
-
-## Рекомендуемые настройки
-
-### NVIDIA GPU
-
-- устройство: `cuda`;
-- compute type: `int8_float16`;
-- модель: `medium` или `large-v3`;
-- язык: `ru` для русской диктовки;
-- профиль: Balanced или Quality.
-
-### CPU
-
-- устройство: `cpu`;
-- compute type: `int8`;
-- модель: `small` или `base`;
-- профиль: Balanced или Faster.
-
-## Голосовые команды
-
-Поддерживаются команды для точки, запятой, вопросительного и восклицательного знака, новой строки и абзаца, пробела и Tab, Backspace и удаления слова, отмены, выделения всего, копирования, вставки и сохранения, перемещения курсора и очистки строки или поля ввода.
-
-## Диагностика
-
-Для каждого запуска создаётся отдельная диагностическая папка:
-
-```text
-Логи проблем/run_YYYY-MM-DD_HH-MM-SS_PID/
-```
-
-Последняя сессия доступна через:
-
-```text
-Логи проблем/_last_run/
-```
-
-Диагностика разделена по областям: hotkeys, запись, потоковое распознавание, очереди задач, вставка текста, уведомления и общие ошибки.
-
-## Настройки
-
-Настройки сохраняются в:
-
-```text
-voiceflow_settings/settings.json
-```
-
-Пользовательские настройки и рабочие логи исключены из Git.
-
-## Проверка проекта
+Тонкий entrypoint `voiceflow.py` передаёт управление модульному приложению: захват аудио, headless session controller, realtime worker, типизированная очередь, обработка текста и delivery ports. Windows-адаптеры изолированы от тестируемого ядра. Подробности — в [архитектуре](docs/ARCHITECTURE.md).
 
 ```powershell
 python -m compileall -q voiceflow.py voiceflow_app tests
 python -m unittest discover -s tests -v
 ```
 
-CI выполняет syntax/compile и offline repository-contract regression tests без загрузки Whisper-моделей, доступа к микрофону и инициализации CUDA.
+CI проверяет компиляцию и автономные регрессионные контракты. При сборке пакета выполняются PyInstaller и packaged self-test. Проверки CI не заменяют реальный тест микрофона, физических горячих клавиш, трея, CUDA и вставки в сторонние приложения под Windows.
 
-## Ограничения и уровень проверки
-
-- качество и задержка распознавания зависят от модели, CPU/GPU и аудиоустройства;
-- CUDA path требует совместимой локальной NVIDIA/CUDA/cuDNN-конфигурации;
-- вставка текста и глобальные hotkeys зависят от поведения конкретного Windows-приложения;
-- CI не подтверждает работу реального микрофона, CUDA, tray, hotkeys и вставки в сторонние приложения — эти сценарии требуют runtime-проверки в Windows;
-- `voiceflow.py` является тонким entrypoint; внутренняя реализация разделена по canonical owner-модулям, а `runtime.py` оставлен только как внешний compatibility facade.
+</details>
 
 ## Документация и поддержка
 
-- [Архитектура ZeTer VoiceFlow](docs/ARCHITECTURE.md)
-- [Карта проекта для AI/Codex](docs/AI_CONTEXT.md)
+- [Архитектура](docs/ARCHITECTURE.md)
 - [Разработка и проверка](docs/DEVELOPMENT.md)
-- [Import boundaries для разработки и AI](docs/IMPORT_BOUNDARIES.md)
-- [Application/session architecture и headless tests](docs/APPLICATION_SESSION.md)
-- [Service contracts и adapters](docs/SERVICE_CONTRACTS.md)
-- [Realtime pipeline, queue contracts и race guards](docs/REALTIME_PIPELINE.md)
-- [Realtime text commit и exact insertion decisions](docs/REALTIME_TEXT_COMMIT.md)
-- [Delivery ports и desktop side-effect isolation](docs/DELIVERY_PORTS.md)
-- [Repo-инструкции для AI-агентов](AGENTS.md)
-- дополнительные пользовательские инструкции находятся в каталоге [`docs/`](docs/)
-- [Security and privacy](SECURITY.md)
-- [Поддержка и диагностика](SUPPORT.md)
+- [Карта проекта для AI/Codex](docs/AI_CONTEXT.md)
+- [Правила для AI-агентов](AGENTS.md)
+- [Границы импортов](docs/IMPORT_BOUNDARIES.md)
+- [Жизненный цикл сессии](docs/APPLICATION_SESSION.md)
+- [Контракты сервисов](docs/SERVICE_CONTRACTS.md)
+- [Потоковое распознавание](docs/REALTIME_PIPELINE.md)
+- [Подготовка текста к вставке](docs/REALTIME_TEXT_COMMIT.md)
+- [Порты доставки](docs/DELIVERY_PORTS.md)
+- [Безопасность](SECURITY.md)
+- [Поддержка](SUPPORT.md)
+- [История изменений](CHANGELOG.md)
+- [Примечания к сборке (RU)](RELEASE_NOTES_RU.md)
 
-## Лицензия
+Проблемы и предложения: [GitHub Issues](https://github.com/zeter1/ZeTer-VoiceFlow/issues).
 
-Проект не распространяется по открытой лицензии. Исходный код опубликован для портфолио, ознакомления и code review.
+## Автор и лицензия
 
-### Папка диагностики
+**Дмитрий Колесниченко · ZeTer**
 
-Новые запуски создают диагностические файлы рядом с программой в папке **`Логи проблем`**. Внутри находятся отдельные `run_...` каталоги и `_last_run` с копией последнего запуска. Старая папка `voiceflow_logs`, если она осталась от предыдущих версий, автоматически не удаляется.
+[Сайт разработчика](https://dkoles.com/) · [GitHub](https://github.com/zeter1) · [Релизы](https://github.com/zeter1/ZeTer-VoiceFlow/releases)
+
+Проект не распространяется по открытой лицензии. Исходный код опубликован для портфолио, ознакомления и code review. Лицензии сторонних компонентов сохраняют силу.
+
+<p align="center"><strong>ZeTer VoiceFlow — голос становится текстом.</strong></p>

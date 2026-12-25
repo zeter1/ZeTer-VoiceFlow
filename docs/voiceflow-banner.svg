@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
+<title id="title">ZeTer VoiceFlow</title><desc id="desc">Local speech to text for Windows</desc>
+<defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#0b1220"/><stop offset="1" stop-color="#152e4e"/></linearGradient><linearGradient id="wave"><stop stop-color="#38bdf8"/><stop offset="1" stop-color="#818cf8"/></linearGradient></defs>
+<rect width="1200" height="300" rx="22" fill="url(#bg)"/><rect x="1" y="1" width="1198" height="298" rx="21" fill="none" stroke="#304865"/>
+<g opacity=".12" stroke="#7dd3fc" fill="none"><circle cx="1000" cy="150" r="95"/><circle cx="1000" cy="150" r="120"/><circle cx="1000" cy="150" r="145"/></g>
+<rect x="65" y="53" width="126" height="126" rx="29" fill="#192d49" stroke="#355579"/>
+<g fill="none" stroke="url(#wave)" stroke-width="8" stroke-linecap="round"><path d="M92 116v16 M110 102v44 M128 86v76 M146 102v44 M164 116v16"/></g>
+<g font-family="Segoe UI,Arial,sans-serif"><text x="225" y="91" fill="#7dd3fc" font-size="17" font-weight="600" letter-spacing="3">ZETER SOFTWARE</text><text x="225" y="151" fill="#f1f5f9" font-size="55" font-weight="700">ZeTer VoiceFlow</text><text x="227" y="185" fill="#b9c9de" font-size="22">Local speech to text for Windows</text><text x="67" y="253" fill="#93b6d9" font-size="17" letter-spacing="1.5">WHISPER  /  GIGAAM  /  CPU + CUDA  /  OFFLINE</text></g>
+<g stroke="url(#wave)" stroke-width="5" stroke-linecap="round" fill="none"><path d="M865 150h12l10-25 13 55 15-91 15 122 15-160 15 190 15-139 15 83 15-35 15 20h70"/></g></svg>
