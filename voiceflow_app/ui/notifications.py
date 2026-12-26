@@ -6,6 +6,8 @@ import tkinter as tk
 
 from PIL import Image, ImageDraw, ImageFont, ImageTk
 
+from ..diagnostics import log_warning
+
 
 class NotificationManager:
     def __init__(self, root):
@@ -56,8 +58,13 @@ class NotificationManager:
             y = top
         if bottom - y - self.height < 20:
             y = bottom - self.height
+        # HWND_TOPMOST and HWND_NOTOPMOST are pointer-sized, including on 64-bit Windows.
+        insert_after = wintypes.HWND(-1 if self.pin else -2)
+        if not self.user.SetWindowPos(self.hwnd, insert_after, x, y, self.width, self.height, 0x10 | 0x40):
+            log_warning(f"SetWindowPos failed for recording panel (WinError {ctypes.GetLastError()})")
+            self.window.attributes("-topmost", self.pin)
+            self.window.geometry(f"+{x}+{y}")
         self.x, self.y = x, y
-        self.user.SetWindowPos(self.hwnd, -1 if self.pin else -2, x, y, self.width, self.height, 0x10 | 0x40)
 
     def press(self, e):
         self.drag = (e.x_root, e.y_root, self.x, self.y, e.x / self.scale)

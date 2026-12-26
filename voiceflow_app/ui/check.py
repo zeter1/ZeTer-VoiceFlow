@@ -76,6 +76,20 @@ def verify_native_edit(root):
             user.DestroyWindow(child)
 
 
+def verify_recording_panel(panel):
+    import ctypes
+    from ctypes import wintypes
+
+    assert panel.visible and panel.user.IsWindowVisible(panel.hwnd)
+    style = panel.user.GetWindowLongW(panel.hwnd, -20)
+    assert style & 0x08000000, "Recording panel must not activate"
+    assert bool(style & 0x00000008) == panel.pin, "Unexpected panel stacking order"
+    rect = wintypes.RECT()
+    assert panel.user.GetWindowRect(panel.hwnd, ctypes.byref(rect))
+    assert (rect.left, rect.top) == (panel.x, panel.y), "Panel did not reach its requested position"
+    assert (rect.right - rect.left, rect.bottom - rect.top) == (panel.width, panel.height)
+
+
 def run_check():
     if not UI_CHECK:
         raise RuntimeError("UI check mode required")
@@ -164,9 +178,7 @@ def run_check():
         yield from js("$('control').click()")
         yield from expect("record", "live.recording && live.level>0")
         yield from expect("meter", "samples.filter(x=>x>0).length>=19")
-        assert app.notifications.visible
-        assert app.notifications.user.GetWindowLongW(app.notifications.hwnd, -20) & 0x08000000
-        assert app.notifications.user.IsWindowVisible(app.notifications.hwnd)
+        verify_recording_panel(app.notifications)
         yield from expect("readonly", "editor.readOnly")
         yield from shot("recording")
         yield from js("$('control').click()")
@@ -180,14 +192,39 @@ def run_check():
         yield from expect("history", "!!$('records').querySelector('article')")
         yield from js("view('settings');$('theme-btn').click()")
         yield from expect("theme", "prefs.theme!=='auto'")
+        assert (yield from js("""(() => {
+            const fields = all('#vf-options .vf-setting select');
+            return fields.length > 0 && fields.every(field => {
+                let activated = false;
+                const detect = () => { activated = true; };
+                field.addEventListener('click', detect);
+                const row = field.closest('.vf-setting');
+                row.click();
+                row.querySelector('.vf-help').click();
+                field.removeEventListener('click', detect);
+                return !activated && field.hasAttribute('aria-label');
+            });
+        })()""")), "A click outside a setting activated its select"
+        result["steps"].append("settings click area")
         yield from shot("settings")
         yield from js("view('cmd');send('simulate','Команда отправь сообщение')")
         yield from expect("guard", "$('cmd-test').textContent.includes('отправить сообщение')")
-        yield from js("view('dict');set('trigger','hold')")
-        yield from expect("hold enabled", "prefs.trigger==='hold'")
+        yield from js("view('dict');set('hotkey','f10')")
+        yield from expect("toggle key", "prefs.hotkey==='f10' && prefs.trigger==='toggle'")
         key = HotkeyPressedPayload(app.settings.hotkey, None, app.hotkey_poll_generation)
+        root.withdraw()
+        put_worker_message(app.worker_queue, WorkerMessageKind.GLOBAL_HOTKEY_PRESSED, key)
+        yield from expect("F10 with hidden window", "live.recording")
+        verify_recording_panel(app.notifications)
+        put_worker_message(app.worker_queue, WorkerMessageKind.GLOBAL_HOTKEY_PRESSED, key)
+        yield from expect("F10 stop", "!live.recording && !live.finalizing")
+        assert not app.notifications.user.IsWindowVisible(app.notifications.hwnd)
+        app.show_main_window()
+        yield from js("set('trigger','hold')")
+        yield from expect("hold enabled", "prefs.trigger==='hold'")
         put_worker_message(app.worker_queue, WorkerMessageKind.GLOBAL_HOTKEY_PRESSED, key)
         yield from expect("hold press", "live.recording")
+        verify_recording_panel(app.notifications)
         assert app.held_session == app.recording_session_id
         put_worker_message(app.worker_queue, WorkerMessageKind.GLOBAL_HOTKEY_RELEASED, key)
         yield from expect(
@@ -206,9 +243,10 @@ def run_check():
             yield
         assert app.notifications.visible and root.state() == "withdrawn"
         for size in ("wide", "mini", "compact"):
-            app.apply_settings({"panel_size": size})
+            app.apply_settings({"panel_size": size, "pinned": size != "mini"})
             app.publish_state()
             assert app.notifications.size == size
+            verify_recording_panel(app.notifications)
         result["steps"].append("three panel sizes")
         app.show_main_window()
         root.geometry("480x610")

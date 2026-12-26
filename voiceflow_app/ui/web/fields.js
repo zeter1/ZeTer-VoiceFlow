@@ -1,5 +1,5 @@
 function setting(name,title,choices=null,desc="",value=prefs[name]){
-  const n=el("label",undefined,"vf-setting"),label=el("span");label.append(el("strong",title));
+  const n=el("div",undefined,"vf-setting"),label=el("span");label.append(el("strong",title));
   const hint=el("span",desc,"vf-help");
   hint.id="vf-help-"+name;
   if(desc)label.append(hint);
