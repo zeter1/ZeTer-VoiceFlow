@@ -1,6 +1,6 @@
 # ZeTer VoiceFlow — Realtime Text Commit & Exact Insertion Plan
 
-Architecture 2.7 map for ChatGPT/Codex and developers. Read this before changing realtime cleanup, duplicate suppression, punctuation, raw-vs-cleaned insertion or trailing voice commands.
+Read this before changing realtime cleanup, duplicate suppression, punctuation, raw-vs-cleaned insertion or trailing voice commands.
 
 ## Why this boundary exists
 
@@ -34,14 +34,23 @@ Used by `RealtimeWorkerEngine` before it emits a stream result.
 
 Contract:
 1. normalize whitespace;
-2. reject known bad/hallucination/punctuation-only raw chunks before cleaner;
-3. call TextCleaner with `deep_grammar=False`;
+2. reject empty and punctuation-only chunks. In literal mode keep the original words,
+   otherwise match known noise phrases against the entire fragment;
+3. call TextCleaner with `deep_grammar=False` for nonliteral input;
 4. reject unusable cleaned form or safely fall back to valid raw text;
 5. remove temporary sentence-ending punctuation for ellipsis/open chunks.
+
+When focus can follow other apps with a mix of literal and nonliteral profiles,
+the worker prepares both raw and cleaned text. A fragment accepted only by
+the literal filter carries `literal_only` in `commit_meta` and stays out of
+recognition context. The planner checks the active profile before parsing
+commands or inserting it. Late results without a safe target stay in recovery.
+See the profile switch tests in `tests/test_dictation_flow.py`.
 
 ### dedupe_chunk()
 
 Uses the established core overlap algorithm while preserving intentional repeated exact voice-command phrases.
+Overlap comparison and cutting use the same word boundaries for hyphenated words, times and decimal numbers.
 
 ### plan_stream_result()
 
@@ -56,8 +65,8 @@ Inputs:
 - full `commit_meta`.
 
 Outputs `RealtimeResultPlan`:
-- command-stripped raw text for display/logging;
-- command-stripped cleaned text;
+- raw display text with any combined text suffix;
+- cleaned display text with the same suffix;
 - optional command;
 - whether command execution is permitted in current mode/origin;
 - optional `RealtimeInsertionPlan`.
@@ -66,11 +75,15 @@ Outputs `RealtimeResultPlan`:
 
 Contains:
 - `text`: logical text that counts as successfully committed after paste;
-- `paste_text`: exact external payload, including the existing trailing separator;
+- `paste_text`: exact external payload, including any leading separator between successful insertions;
 - `selected_source`: raw or cleaned;
 - `punctuation`: complete `PasteChunkDecision` evidence.
 
 The session controller must record `text`, not `paste_text`, and only after paste succeeds.
+With a session profile, `fragment_for_append` uses the last successful insertion to
+choose the separator for the next piece. This preserves a template verbatim and
+avoids spaces before punctuation or after an explicit line break. A field change
+resets this context. Calls without settings keep the legacy trailing space.
 
 ## commit_meta is behavioral input
 
@@ -101,46 +114,24 @@ RealtimeInsertionPlan
 
 ## Voice-command separation
 
-The planner strips a trailing command from both raw and cleaned text before insertion.
+With a settings snapshot, core/writing.py parses speech before expanding aliases or snippets.
+Commands require an eligible hotkey target and enabled commands. The compatibility path
+without settings uses split_stream_voice_command. A text suffix can be folded into
+one insertion. The requested mark replaces automatic punctuation at the end of
+that fragment, including in the editor. In that case execute_command is false.
+In «Общение» a pause cannot restore a period removed by the style.
 
-Example conceptually:
+## Applying the plan
 
-```text
-"Привет отправь сообщение"
-        ↓
-display/insert text: "Привет"
-command: Enter/send
-```
-
-Command execution is allowed only for the fragment-insertion hotkey path. Preview/main-window text must not trigger desktop commands.
-
-The command is executed later by `app/streaming.py`; the headless planner never calls pyautogui or Windows APIs.
-
-## Side-effect boundary
-
-`app/worker_dispatch.py`:
-1. validates current session;
-2. builds `RealtimeResultPlan`;
-3. passes planned display/insertion data to streaming side effects.
-
-`app/realtime_delivery.py`:
-- sends `insertion.paste_text` through `TextInsertionPort`;
-- sends planned voice commands through `VoiceActionPort`;
-- returns structured outcomes without Tk/Windows imports.
-
-`app/streaming.py`:
-- appends text to Tk widgets;
-- logs the punctuation/delivery outcome;
-- records `insertion.text` only after successful delivery;
-- updates status/notifications.
-
-It should not recalculate dedupe, command split or punctuation.
+WorkerDispatchMixin._accept_fragment appends display text to the editor and handles
+recovery. It calls RealtimeDeliveryController for the planned insertion and any
+separate command. Record committed_text only on success. See [delivery](DELIVERY_PORTS.md).
 
 ## Final-tail decision
 
 `RealtimeTextPipeline.final_tail()` chooses raw or cleaned final text consistently with the user's insertion preference, then delegates suffix overlap detection to the pure core.
 
-This keeps the final fallback path from using a different raw-vs-cleaned rule than realtime fragments.
+This helper does not schedule another paste. The worker drains remaining frames at stop.
 
 ## Offline regression matrix
 

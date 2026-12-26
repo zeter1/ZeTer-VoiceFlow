@@ -6,6 +6,7 @@ import time
 from ..config import APP_NAME, UI_CHECK
 from ..diagnostics import log_exception
 from ..settings import SettingsStore
+from ..core.realtime import fragment_for_append
 from ..core.writing import parse_speech, expand
 from ..ui.webview_host import WebViewHost
 
@@ -49,18 +50,8 @@ class UiMixin:
         )
 
     def append_fragment(self, raw, text):
-        def join(current, piece):
-            return (
-                " "
-                if current
-                and piece
-                and not current[-1].isspace()
-                and not piece[0].isspace()
-                and piece[0] not in ".,!?:;"
-                else ""
-            ) + piece
-
-        a, b = join(self.raw, raw), join(self.text, text)
+        a = fragment_for_append(self.raw, raw)
+        b = fragment_for_append(self.text, text)
         self.raw += a
         self.text += b
         self.web.send({"append": [a, b], "revision": self.revision})

@@ -1,6 +1,6 @@
 # Документация ZeTer VoiceFlow
 
-Каталог содержит техническую документацию и скриншоты программы.
+Каталог разделён по назначению, чтобы техническая документация не смешивалась с пользовательским обучением.
 
 ## Для разработки и нейросетей
 
@@ -15,6 +15,8 @@
 - [DELIVERY_PORTS.md](DELIVERY_PORTS.md) — TextInsertion/VoiceAction ports, concrete desktop adapters, commit-on-success semantics and fake-backed tests.
 - [../AGENTS.md](../AGENTS.md) — стабильные repo-инварианты и правила AI coding agents.
 
-## Скриншоты
+## Пользовательское обучение
 
-- [Галерея интерфейса](Screenshots/)
+Все пошаговые инструкции, настройка, CUDA, команды, диагностика и большая объединённая инструкция перенесены в отдельный каталог:
+
+- [user-guide/README.md](user-guide/README.md)

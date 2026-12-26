@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 import unittest
+import sys
+from unittest.mock import Mock, patch
+from voiceflow_app.cuda_runtime import CUDA_BAD_TRANSCRIPT, CUDA_VALIDATED, recognized_probe
 
 from voiceflow_app.cuda_runtime import CudaRuntimeProbe, select_backend_candidates
 
@@ -58,6 +61,22 @@ class CudaRuntimeTests(unittest.TestCase):
         self.assertTrue(second.ok)
         self.assertTrue(second.cached)
         self.assertEqual(len(calls), 1)
+
+
+class CudaProbeTests(unittest.TestCase):
+    def test_cuda_check_is_semantic_and_cannot_relaunch_window(self):
+        self.assertFalse(recognized_probe("!" * 100))
+        self.assertTrue(recognized_probe("Testing the microphone at the studio"))
+        for code in (CUDA_BAD_TRANSCRIPT, CUDA_VALIDATED, 0):
+            run = Mock(return_value=SimpleNamespace(returncode=code, stdout=""))
+            probe = CudaRuntimeProbe(is_windows=True, dll_finder=lambda _: "ok", process_runner=run)
+            with patch.object(sys, "frozen", True, create=True):
+                result = probe.preflight("base", "float16")
+            self.assertEqual(result.ok, code == CUDA_VALIDATED)
+            self.assertEqual(run.call_args.args[0][1:], ["--cuda-check", "base", "float16"])
+            if code == CUDA_BAD_TRANSCRIPT:
+                self.assertFalse(probe.preflight("base", "float16").ok)
+                self.assertEqual(run.call_count, 1)
 
 
 if __name__ == "__main__":

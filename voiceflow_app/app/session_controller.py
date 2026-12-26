@@ -11,9 +11,9 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from io import BytesIO
-import re
 from typing import Optional
 
+from ..core.realtime import fragment_for_append
 from ..services.contracts import (
     AudioRecorderContract,
     TextCleanerContract,
@@ -162,12 +162,18 @@ class HeadlessSessionController:
                 self.recorder.discard_frames()
         except BaseException as exc:
             self._last_error = f"{type(exc).__name__}: {exc}"
-            self.recover_idle()
+            if discard_frames:
+                self.recover_idle()
+            else:
+                # The stream adapter closes in finally. Only DRAINED may free its audio.
+                self._phase = SessionPhase.FINALIZING
             raise
         self._phase = SessionPhase.IDLE
 
     def discard_frames(self) -> None:
         self.recorder.discard_frames()
+        if self._phase is SessionPhase.FINALIZING:
+            self._phase = SessionPhase.IDLE
 
     def abort_start(self) -> None:
         if self._phase is SessionPhase.STARTING:
@@ -195,12 +201,9 @@ class HeadlessSessionController:
         self._inserted_any = False
 
     def record_commit(self, text: str) -> str:
-        normalized = re.sub(r"\s+", " ", text or "").strip()
-        if not normalized:
+        if not text:
             return self._committed_text
-        self._committed_text = (
-            f"{self._committed_text} {normalized}".strip() if self._committed_text else normalized
-        )
+        self._committed_text += fragment_for_append(self._committed_text, text)
         self._inserted_any = True
         return self._committed_text
 

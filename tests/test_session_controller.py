@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 import unittest
+from io import BytesIO
+from unittest.mock import Mock
 
 from voiceflow_app.app.session_controller import (
     HeadlessSessionController,
@@ -172,6 +174,19 @@ class HeadlessSessionControllerTests(unittest.TestCase):
         self.assertEqual(controller.phase, SessionPhase.FINALIZING)
         with self.assertRaises(SessionTransitionError):
             controller.begin_capture()
+
+
+class SessionAudioTests(unittest.TestCase):
+    def test_memory_wav_closed_even_if_transcription_fails(self):
+        recorder = Mock()
+        stream = BytesIO(b"speech")
+        recorder.frames_to_wav.return_value = stream
+        transcriber = Mock()
+        transcriber.transcribe.side_effect = RuntimeError()
+        session = HeadlessSessionController(recorder, transcriber, Mock())
+        with self.assertRaises(RuntimeError):
+            session.transcribe_frames([], SessionTranscriptionRequest())
+        self.assertTrue(stream.closed)
 
 
 if __name__ == "__main__":

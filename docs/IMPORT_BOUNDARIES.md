@@ -11,7 +11,8 @@
 | Нужна зависимость | Canonical owner |
 | --- | --- |
 | пути приложения, constants, streaming/hotkey thresholds | `config.py` |
-| logs, diagnostics, exception/single-instance helpers | `diagnostics.py` |
+| logs, diagnostics, exception helpers | `diagnostics.py` |
+| single-instance lock | `single_instance.py` |
 | numpy/sounddevice/optional third-party package loading | `dependencies.py` |
 | microphone/input-device discovery | `audio_devices.py` |
 | CUDA DLL/preflight/backend environment | `cuda_runtime.py` |
@@ -26,19 +27,19 @@
 | tray/toast presentation | `ui/*` |
 | default concrete construction | `composition.py` |
 | headless session identity/capture/committed text | `app/session_controller.py` |
-| notification/tray application ports | `app/ports.py` |
+| notification, tray and delivery ports | `app/ports.py` |
 | Tk/application orchestration | remaining `app/*` |
 
 ## Dependency direction
 
-- `core/*` → Python stdlib only. Не зависит от Tkinter, runtime facade, services или platform adapters.
+- `core/*` использует стандартную библиотеку и локальные правила из `config.py`, `hotkey_config.py` и `voice_commands.py`. Держи UI, ввод в Windows и распознавание за пределами core.
 - `config.py` → stdlib only.
-- `diagnostics.py` → config + stdlib.
+- `diagnostics.py` → config + single_instance + stdlib.
 - `dependencies.py` → diagnostics + third-party packages; no device enumeration.
 - `audio_devices.py` → Protocol/stdlib; production backend imported lazily.
 - `cuda_runtime.py` → config + stdlib/subprocess; actual DLL finder is lazy/injectable.
 - `hotkey_config.py` → config + stdlib/platform API.
-- `settings.py` → config + diagnostics + hotkey_config.
+- `settings.py` → config + core.preferences + diagnostics + hotkey_config.
 - `voice_commands.py` → stdlib.
 - `windows_startup.py` → config + winreg/stdlib.
 - `windows_insertion.py` → config + optional pyautogui + Windows/stdlib APIs.
@@ -58,7 +59,7 @@ Hotkey parsing/VK → `hotkey_config.py`; physical press state → `core/hotkey_
 
 Recording state decision → `core/recording_state.py`; headless session transition/service coordination → `app/session_controller.py`; microphone side effects → `services/audio.py`; Tk lifecycle orchestration → `app/recording.py`.
 
-Realtime text decision → `core/realtime.py`; committed session text → `app/session_controller.py`; inference → `services/transcription.py`; worker/UI/insertion flow → `app/streaming.py`.
+Realtime text decision → `core/realtime.py`; committed session text → `app/session_controller.py`; inference → `services/transcription.py`; worker configuration → `app/streaming.py`, recognition loop → `app/realtime_worker.py`, accepted results → `app/worker_dispatch.py`.
 
 Paste target/native Ctrl+V → `windows_insertion.py`; startup registry → `windows_startup.py`; user action/clipboard flow → `app/actions.py`.
 
@@ -92,7 +93,7 @@ Canonical owners:
 - audio facts / adaptive noisy-room pause metrics → `services/audio_analysis.py`;
 - realtime timing / wait-vs-advance-vs-commit / final cancellation → `core/realtime_policy.py`;
 - dedupe, punctuation, final-tail, voice-command text split → `core/realtime.py`;
-- recognition worker and message production → `app/streaming.py`;
+- recognition worker and result production → `app/realtime_worker.py`;
 - queue message schema + stale/after-stop pure gates → `worker_messages.py`;
 - main-thread queue decode and application/UI routing → `app/worker_dispatch.py`.
 
@@ -123,7 +124,7 @@ Canonical owners:
 - LocalTextCleaner behavior → `services/text_cleaner.py` through `TextCleanerContract`;
 - orchestration from worker text to display/command/exact insertion plan → `app/realtime_text_pipeline.py`;
 - main-thread queue acceptance → `app/worker_dispatch.py`;
-- Tk rendering / Windows paste / pyautogui command side effects → `app/streaming.py` and `app/actions.py`.
+- WebView2 state → `app/ui.py`, desktop operations → `desktop_delivery.py`.
 
 `app/realtime_text_pipeline.py` may depend on core text algorithms, `TextCleanerContract` and pure `voice_commands.py`. It must not import Tkinter, pyautogui, Windows insertion or runtime facade.
 
@@ -136,11 +137,11 @@ Canonical owners:
 - headless realtime delivery orchestration → `app/realtime_delivery.py`;
 - concrete clipboard/current-target/pyautogui adapters → `desktop_delivery.py`;
 - low-level HWND/native Ctrl+V helpers → `windows_insertion.py`;
-- UI status/notifications after delivery → `app/streaming.py`.
+- UI status/notifications after delivery → `app/worker_dispatch.py` and `app/ui.py`.
 
 Dependency direction:
 - `app/realtime_delivery.py` → app ports + realtime insertion plan only;
-- `app/streaming.py` → `RealtimeDeliveryController`, never pyautogui/windows insertion;
+- `app/worker_dispatch.py` → `RealtimeDeliveryController`, never pyautogui/windows insertion;
 - `composition.py` wires concrete delivery adapters lazily;
 - `desktop_delivery.py` may import optional pyperclip/pyautogui but must not import shared audio `dependencies.py`;
 - Windows helper imports from `desktop_delivery.py` must remain function-local/lazy so offline delivery tests do not initialize the desktop/audio graph.

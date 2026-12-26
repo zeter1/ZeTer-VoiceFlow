@@ -14,10 +14,26 @@ from collections import deque
 from ..config import SETTINGS_DIR
 
 WEB = Path(__file__).with_name("web")
+# One strict-mode script. Keep declarations and event registration in source order.
+SCRIPTS = (
+    "bridge.js",
+    "components.js",
+    "editor.js",
+    "recording.js",
+    "dictionary.js",
+    "commands.js",
+    "history.js",
+    "fields.js",
+    "models.js",
+    "settings.js",
+    "app.js",
+)
 
 
 def document():
-    css, body, js = ((WEB / f).read_text(encoding="utf-8") for f in ("style.css", "index.html", "app.js"))
+    css = (WEB / "style.css").read_text(encoding="utf-8")
+    body = (WEB / "index.html").read_text(encoding="utf-8")
+    js = "".join((WEB / name).read_text(encoding="utf-8") for name in SCRIPTS)
     return (
         '<!doctype html><html lang="ru"><head><meta charset="UTF-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'

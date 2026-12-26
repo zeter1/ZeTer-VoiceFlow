@@ -91,11 +91,7 @@ class WorkerDispatchMixin:
                 chars=len(plan.insertion.text),
             )
             if not delivery.ok:
-                self.keep_phrase(
-                    plan.insertion.paste_text
-                    if plan.command and plan.command.get("kind") == "text"
-                    else plan.insertion.text
-                )
+                self.keep_phrase(plan.insertion.text)
                 return
             self.session_controller.record_commit(delivery.committed_text)
         if plan.execute_command:
@@ -106,7 +102,9 @@ class WorkerDispatchMixin:
             if plan.command.get("kind") == "text":
                 suffix = str(plan.command["value"])
                 self.append_fragment(suffix, suffix)
-                if not outcome.ok:
+                if outcome.ok:
+                    self.session_controller.record_commit(suffix)
+                else:
                     self.keep_phrase(suffix)
             if not outcome.ok:
                 self.notice("Команда не выполнена. Проверьте активное поле.", True)

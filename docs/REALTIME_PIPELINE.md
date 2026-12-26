@@ -1,6 +1,6 @@
 # ZeTer VoiceFlow — Realtime Pipeline, Worker Engine & Queue Contracts
 
-Карта для ChatGPT/Codex и разработчиков после Architecture 2.6. Открывай её перед изменениями пауз, noisy-room detection, frame cursor, realtime transcription context, worker cancellation, queue messages или session race behavior.
+Для изменений пауз, границ фрагмента, очереди и завершения распознавания.
 
 ## Pipeline
 
@@ -73,7 +73,7 @@ Timing thresholds must not be copied into streaming or worker-dispatch modules.
 Responsibilities:
 - keep `last_frame_index`;
 - read new recorder frames;
-- call audio statistics and commit policy once per candidate;
+- evaluate the commit policy once and recalculate audio statistics if a forced cut shortens the chunk;
 - build `SessionTranscriptionRequest`;
 - call the session transcription port;
 - keep raw/clean transcription prompt context;
@@ -82,7 +82,7 @@ Responsibilities:
 - exclude trailing voice commands from prompt context;
 - build commit metadata;
 - publish `StreamResultPayload` / `StreamWarningPayload`;
-- clean temporary WAV paths;
+- close in-memory WAV streams or release temporary paths;
 - handle worker cancellation/final-chunk policy.
 
 The engine imports no Tkinter and no Windows insertion/UI adapter.
@@ -95,7 +95,8 @@ The engine imports no Tkinter and no Windows insertion/UI adapter.
 This is a critical regression boundary.
 
 ```text
-too short                     → KEEP cursor
+too short during capture      → KEEP cursor
+too short or quiet at stop    → ADVANCE cursor
 noise / not probable speech   → ADVANCE cursor
 filtered hallucination/empty  → ADVANCE cursor
 valid or deduped transcription→ ADVANCE cursor
@@ -106,7 +107,14 @@ The old filtered-chunk bug came from retaining a bad/growing chunk indefinitely.
 
 ### Error and WAV cleanup contract
 
-Production sends a WAV in memory and closes it in the session controller. For adapters returning a file, `wav_path` starts as `None`. Cleanup happens only after a `SessionTranscript` has supplied a path.
+Production uses an in-memory WAV. If transcription raises, the session controller closes the buffer.
+After a transcript returns, the worker calls `_release_wav` in finally, including on cleanup or queue errors.
+File-backed adapters return a temporary path instead.
+
+`process_frames` calls `_select_chunk` to decide which audio to transcribe. The engine
+passes the transcript to `_process_transcript`, then advances the cursor. For new
+text, `_text_delta` and `_update_context` handle overlap and prompts. `_build_payload`
+preserves the original start, selected end, pause data and sentence flags.
 
 Why: `transcribe_frames()` can throw before returning a transcript. Cleanup must preserve that original exception so logs and `StreamWarningPayload.error` report the real failure, not an `UnboundLocalError` from cleanup.
 
@@ -116,19 +124,9 @@ Voice commands can request message-context reset through `stream_context_reset_e
 
 ## Owner: app/streaming.py
 
-After 2.6 this is **not** the frame-loop owner.
-
-Responsibilities:
-- choose preview vs fragment mode;
-- choose realtime model/quality using current application policy;
-- create/start/stop/finalize the worker thread;
-- build `RealtimeWorkerConfig`;
-- provide existing cleanup/dedupe callbacks to the engine;
-- maintain UI-side stream text shaping;
-- apply punctuation-for-paste decisions;
-- execute insertion and voice-command effects.
-
-If a change needs `get_frames_since`, transcription request context or frame cursor, it belongs in `realtime_worker.py`, not here.
+The adapter selects preview or external delivery, builds the worker configuration,
+passes cleanup and dedupe callbacks, and starts the thread. Whole phrases and held
+hotkeys wait for stop. The thread sends DRAINED in finally. RecordingMixin signals stop.
 
 ## Owner: worker_messages.py
 
@@ -146,7 +144,7 @@ Background → main-thread schema:
 Main-thread consumer:
 - decode worker message;
 - reject stale session results;
-- reject late result after immediate stop;
+- accept a matching result during finalization, reject it after finalization ends;
 - update Tk/application state;
 - route hotkey/tray/external actions;
 - finish recording finalization;
@@ -197,44 +195,7 @@ Automated tests and packaged self-test do **not** prove:
 
 Mark those claims `NOT VERIFIED` until interactive Windows evidence exists.
 
-## Architecture 2.7: text plan after worker queue
+## After the queue
 
-After a current-session `StreamResultPayload` passes the stale/after-stop gate, the main thread does not immediately paste the payload.
-
-```text
-StreamResultPayload(raw, cleaned, commit_meta)
-                ↓
-     RealtimeTextPipeline.plan_stream_result()
-        ↙              ↓                ↘
- display text     voice command     insertion plan
-                                      ↓
-                         exact text + exact paste_text
-                                      ↓
-                         app/streaming.py side effect
-                                      ↓ success only
-                    HeadlessSessionController.record_commit()
-```
-
-`commit_meta` is part of the behavioral contract, not optional logging decoration. It carries pause/forced-commit/Whisper-end facts that determine punctuation and continuation casing.
-
-See REALTIME_TEXT_COMMIT.md for detailed decision rules and offline test matrix.
-
-## Architecture 2.8 delivery stage
-
-The main-thread accepted/planned result now crosses one more explicit boundary before desktop effects:
-
-```text
-RealtimeResultPlan
-      ↓
-RealtimeDeliveryController
-      ↓
-TextInsertionPort / VoiceActionPort
-      ↓
-desktop_delivery.py
-      ↓
-current Windows target
-```
-
-The controller is headless and fake-testable. Concrete clipboard/pyautogui/Windows operations are not imported by `streaming.py`.
-
-The legacy non-realtime RESULT/ERROR/finalizer queue path was removed because no production caller remained after realtime-only stop behavior was established.
+The main thread passes the full commit_meta into the [text planner](REALTIME_TEXT_COMMIT.md).
+See [delivery](DELIVERY_PORTS.md) for Windows effects and commit on success.

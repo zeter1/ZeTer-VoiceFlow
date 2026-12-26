@@ -32,8 +32,14 @@ class StreamingMixin:
             use_vad_filter=runtime_settings.use_vad_filter,
             cpu_path_expected=self._cpu_realtime_path_expected(runtime_settings),
         )
+        # With follow enabled, only dispatch knows which profile owns a fragment.
+        modes = {self.settings.mode, *self.settings.app_modes.values()}
+        mixed = (
+            origin == "hotkey" and self.session_settings.focus_policy == "follow"
+            and "Дословно" in modes and len(modes) > 1
+        )
         text_config = RealtimeTextConfig(
-            mode=runtime_settings.mode,
+            mode="Чистый текст" if mixed else runtime_settings.mode,
             language=runtime_settings.language,
             custom_terms=runtime_settings.custom_terms,
         )
@@ -63,6 +69,7 @@ class StreamingMixin:
                 keep_sentence_end=keep_sentence_end,
             ),
             dedupe_chunk=self.realtime_text_pipeline.dedupe_chunk,
+            literal_fallback=self.realtime_text_pipeline.literal_text if mixed else None,
         )
 
         def run():

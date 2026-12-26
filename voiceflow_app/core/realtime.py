@@ -56,9 +56,19 @@ _PROPER_CONTINUATION_STARTS = {
 }
 
 
+_STREAM_WORD = re.compile(r"[^\W_]+(?:[-‐‑][^\W_]+|(?<=\d)[.,:]\d+)*")
+
+
 def normalize_stream_words(text: str) -> list[str]:
-    cleaned = re.sub(r"[^0-9a-zA-Zа-яА-ЯёЁ]+", " ", (text or "").lower())
-    return [word for word in cleaned.split() if word]
+    return [word.casefold() for word in _STREAM_WORD.findall(text or "")]
+
+
+def _after_overlap(text: str, count: int) -> str:
+    # Cut by the same matches we compared. Whitespace tokens have different boundaries.
+    for index, match in enumerate(_STREAM_WORD.finditer(text), 1):
+        if index == count:
+            return text[match.end():].lstrip(".,!?;:…»”’\")]}").strip()
+    return ""
 
 
 def dedupe_stream_chunk(
@@ -98,21 +108,20 @@ def dedupe_stream_chunk(
             return ""
         return new_text
 
-    original_tokens = new_text.split()
-    if best >= len(original_tokens):
-        return ""
-    return " ".join(original_tokens[best:]).strip()
+    return _after_overlap(new_text, best)
 
 
-def is_bad_stream_text(text: str) -> bool:
+def is_bad_stream_text(text: str, *, literal: bool = False) -> bool:
     normalized = re.sub(r"\s+", " ", (text or "").strip().lower())
-    if not normalized or len(normalized) < 2:
+    if not normalized or (not literal and len(normalized) < 2):
         return True
 
     punctuation_only = re.sub(r"\s+", "", normalized)
     if re.fullmatch(r"[\.。…]+", punctuation_only) or re.fullmatch(r"[\.,;:!?…\-—]+", punctuation_only):
         return True
-    if any(phrase in normalized for phrase in _BAD_STREAM_PHRASES):
+    if literal:
+        return False
+    if normalized.strip(" .,!?:;…—-«»\"") in _BAD_STREAM_PHRASES:
         return True
 
     words = normalized.split()
@@ -131,6 +140,19 @@ def soften_open_stream_text(text: str) -> str:
 
 def stream_has_sentence_end(text: str) -> bool:
     return bool(re.search(r"[.!?…][\"'»)\]]*$", (text or "").strip()))
+
+
+def fragment_for_append(previous: str, piece: str) -> str:
+    """Wait for the next piece before deciding whether a space is needed."""
+    if not previous or not piece or previous[-1].isspace() or piece[0].isspace() or piece[0] in ".,!?:;…":
+        return piece
+    return " " + piece
+
+
+def append_spoken_suffix(text: str, suffix: str) -> str:
+    if suffix.strip() in (".", ",", "?", "!"):
+        text = text.rstrip(" .,!?:;…")
+    return text + suffix
 
 
 def lowercase_continuation_start(text: str) -> str:
@@ -229,10 +251,7 @@ def get_missing_final_tail(already_inserted: str, final_text: str) -> str:
 
     if best <= 0:
         return ""
-    original_tokens = final_text.split()
-    if best >= len(original_tokens):
-        return ""
-    return " ".join(original_tokens[best:]).strip()
+    return _after_overlap(final_text, best)
 
 
 def split_stream_voice_command(

@@ -8,7 +8,7 @@
 
 Owner: `services/contracts.py`. Implementation: `services/audio.py::AudioRecorder`.
 
-Contract: start/stop capture; сохранить/отбросить buffered frames; получить frames since index; преобразовать frames в временный WAV; сообщить `is_recording`, sample rate и device.
+Contract: start/stop capture; сохранить/отбросить buffered frames; получить frames since index; сформировать WAV в памяти (контракт также допускает путь); сообщить `is_recording`, sample rate и device.
 
 Не добавлять сюда enumeration микрофонов. Enumeration принадлежит `audio_devices.py`.
 
@@ -26,11 +26,22 @@ Injection seams:
 
 Default production adapter: `cuda_runtime.py::CudaRuntimeProbe`.
 
+Для GigaAM загрузка и распознавание делегированы `services/gigaam.py`.
+Путь GigaAM не вызывает фабрику Whisper и проверку CUDA.
+
 ### TextCleanerContract
+
+`services/text_cleaner.py` задаёт порядок обработки. В `services/text_processing/`
+разделены словари, нормализация, пунктуация и грамматика. Стиль профиля и подстановки
+выбирает `core/writing.py`.
 
 Owner: `services/contracts.py`. Implementation: `services/text_cleaner.py::LocalTextCleaner`.
 
 Contract: raw text + mode/language/custom terms/deep grammar → cleaned text.
+
+Если при ручной обработке недоступен LanguageTool, `GrammarUnavailable` передаётся
+обработчику фоновой задачи. Окно сохраняет текущий текст и показывает предупреждение.
+Следующее нажатие «Обработать» снова пробует запустить проверку.
 
 Этот service должен оставаться максимально platform-independent; Windows/device imports здесь являются architecture smell.
 
@@ -41,6 +52,11 @@ Contract: raw text + mode/language/custom terms/deep grammar → cleaned text.
 Ответственность: получить PortAudio/sounddevice devices и превратить их в стабильный список `(index, label)`.
 
 Pure-ish seam: `list_input_devices(backend)`. В тестах backend фальшивый; реальный `sounddevice` импортируется только production wrapper `get_input_devices()`.
+
+Перед записью и проверкой звука `RecordingMixin._select_microphone` повторно запрашивает
+список для явно выбранного входа. `resolve_input_label` сопоставляет изменившийся номер
+по имени и аудиоинтерфейсу. При ошибке перечисления, пропаже или неоднозначности захват
+не начинается. Пустая настройка сохраняет выбор системного устройства.
 
 ### cuda_runtime.py
 
@@ -75,7 +91,7 @@ Startup: enable/disable HKCU Run, frozen EXE command и source/pythonw command.
 
 ## Application composition
 
-`composition.py::ApplicationServices` groups the three service contracts plus notification/tray factories. The default builder imports concrete implementations lazily; tests may supply fakes directly.
+`composition.py::ApplicationServices` groups the three service contracts plus notification/tray factories and both desktop delivery ports. The default builder imports concrete implementations lazily; tests may supply fakes directly.
 
 `VoiceFlowOfflineApp(root, services=...)` is the injection point. If a new external service is needed, add a narrow port/contract and wire the default implementation in composition rather than constructing it in a mixin.
 

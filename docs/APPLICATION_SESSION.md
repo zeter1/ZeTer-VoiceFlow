@@ -1,6 +1,6 @@
 # ZeTer VoiceFlow — Application Composition & Headless Session
 
-Карта для ChatGPT/Codex и разработчиков после Architecture 2.4.
+Жизненный цикл захвата, обработки и подтверждённой вставки.
 
 ## Ownership
 
@@ -11,7 +11,8 @@
 - `TranscriberContract`;
 - `TextCleanerContract`;
 - notification factory;
-- tray factory.
+- tray factory;
+- `TextInsertionPort` and `VoiceActionPort`.
 
 `VoiceFlowOfflineApp` — Tk shell. Он получает services через constructor injection и не должен снова создавать concrete recorder/transcriber/cleaner/notification/tray напрямую.
 
@@ -36,13 +37,13 @@ Tk button/status/timer variables, notification layout, tray menu, global hotkey 
 3. `session_controller.start_capture()` starts capture for a new session.
 4. The worker starts with that session ID. The editor keeps the previous draft for recovery.
 
-If start fails, `abort_start()/recover_idle()` restore the headless phase before the next attempt.
+If start fails, `recover_idle()` restores the headless phase before the next attempt.
 
 ## Realtime fragment path
 
 1. Streaming worker collects stable frames.
 2. `session_controller.transcribe_frames(...)` coordinates recorder frames_to_wav and TranscriberContract.
-3. Streaming layer applies realtime-specific bad-text/punctuation/voice-command policy.
+3. The worker prepares a fragment. After queue acceptance the text pipeline plans display, insertion and commands.
 4. Paste succeeds.
 5. `session_controller.record_commit(text)` updates authoritative committed text.
 6. Dedup/final-tail decisions read the controller-backed committed state.
@@ -81,40 +82,16 @@ The explicit deferred-discard regression test exists because clearing frames bef
 6. For package-affecting changes run PyInstaller + packaged `--self-test`.
 7. Real microphone/hotkey/CUDA/paste claims remain NOT VERIFIED until interactive Windows evidence exists.
 
-## Realtime worker/message integration
+## Связанные контракты
 
-The session controller remains authoritative for `session_id` and committed text. Architecture 2.5 adds a separate message boundary rather than moving that ownership.
+После успешной остановки захват уже может быть в IDLE, пока окно ждёт завершения
+распознавания. Если остановка с сохранением кадров завершилась ошибкой, контроллер
+остаётся в FINALIZING. Окно сообщает о сбое и передаёт сигнал остановки работнику.
+До конца сессии остаток речи, включая слова команд, сохраняется в черновике
+без автоматической вставки. Только DRAINED текущей сессии разрешает очистить буфер,
+завершить запись в историю и начать следующую диктовку. Проверка повторного
+запуска и запоздалого результата находится в `tests/test_dictation_flow.py`.
 
-Background realtime work produces `WorkerMessage` values. `worker_messages.classify_stream_result()` compares payload session id with the current controller session before `WorkerDispatchMixin` is allowed to update widgets or insertion state. A result from an old session is discarded; a current result arriving after immediate stop is also discarded unless the app is explicitly finalizing.
-
-This separation is important for stop→restart races: the old worker may physically finish later, but it must not mutate the new session.
-
-## Architecture 2.6 worker consumer
-
-`RealtimeWorkerEngine` consumes the session controller through the narrow `RealtimeSessionPort.transcribe_frames()` shape. It does not own session identity or committed inserted text.
-
-The distinction is intentional:
-- session controller = authoritative application session/lifecycle + service pipeline;
-- realtime worker = per-background-worker frame cursor and transcription prompt context;
-- worker dispatch = main-thread acceptance/application of typed results.
-
-A worker retry must never increment session id. A new recording session is still created only by `HeadlessSessionController.begin_capture()/start_capture()`.
-
-## Inserted-text ownership vs insertion planning
-
-`HeadlessSessionController.committed_text` remains authoritative for text that was actually pasted successfully. `RealtimeTextPipeline` does **not** mutate session state; it only plans what should be inserted.
-
-The order is:
-1. plan exact insertion text;
-2. perform external paste side effect;
-3. only on successful paste call `session_controller.record_commit(plan.insertion.text)`.
-
-This prevents planned-but-failed paste attempts from contaminating dedupe state.
-
-## Delivery commit transaction
-
-Architecture 2.8 makes the external paste result explicit.
-
-`RealtimeDeliveryController.deliver_insertion(plan)` returns `committed_text=plan.text` only when the injected text-insertion port succeeds; on failure it returns an empty committed text.
-
-The application then calls `HeadlessSessionController.record_commit()` only for a successful delivery outcome. Therefore session committed text continues to mean “text known to have been delivered”, not merely “text planned for delivery”.
+- [Курсор кадров и очередь](REALTIME_PIPELINE.md)
+- [Выбор текста](REALTIME_TEXT_COMMIT.md)
+- [Подтверждение после успешной вставки](DELIVERY_PORTS.md)

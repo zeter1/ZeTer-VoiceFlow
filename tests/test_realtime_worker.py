@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from io import BytesIO
 from pathlib import Path
+from unittest.mock import Mock, patch
 import queue
 import unittest
 
@@ -158,6 +160,55 @@ class RealtimeWorkerEngineTests(unittest.TestCase):
             sleep=lambda _seconds: None,
         )
         return engine, recorder, session, messages, reset
+
+    def test_forced_cut_preserves_remaining_audio_and_frame_identity(self):
+        engine, _, session, messages, _ = self.make_engine(batches=[], outcomes=["Раз", "Два"], stats=[])
+        full = dict(good_stats(), duration=15.0, pause_seconds=0.0, trailing_silence=0.0)
+        stats = ScriptedStats([full, good_stats(), good_stats()])
+        engine.audio_stats = stats
+        with (
+            patch("voiceflow_app.app.realtime_worker.stream_audio_stats", stats),
+            patch("voiceflow_app.app.realtime_worker.quiet_boundary", return_value=2),
+        ):
+            engine.process_frames([1, 2, 3], 3, 16000)
+            self.assertEqual(engine.last_frame_index, 2)
+            engine.process_frames([3], 3, 16000, is_final=True)
+        self.assertEqual([call[0] for call in session.calls], [[1, 2], [3]])
+        first, last = messages.get_nowait().payload, messages.get_nowait().payload
+        self.assertTrue(first.commit_meta["forced_commit"])
+        self.assertEqual(first.commit_meta["end_frame"], last.commit_meta["first_frame"])
+        self.assertEqual(last.commit_meta["end_frame"], 3)
+        self.assertTrue(last.is_final)
+        self.assertTrue(messages.empty())
+
+    def test_cleaning_failure_releases_audio_without_advancing(self):
+        engine, _, session, messages, _ = self.make_engine(batches=[], outcomes=[], stats=[good_stats()])
+        wav = BytesIO(b"RIFF")
+        session.transcribe_frames = Mock(return_value=SessionTranscript(7, wav, "Раз", "Раз"))
+        engine.clean_chunk = Mock(side_effect=ValueError("cleanup failed"))
+        with self.assertRaisesRegex(ValueError, "cleanup failed"):
+            engine.process_frames([1], 1, 16000)
+        self.assertTrue(wav.closed)
+        self.assertEqual(engine.last_frame_index, 0)
+        self.assertTrue(messages.empty())
+
+    def test_retry_reuses_failed_audio_before_releasing_it(self):
+        engine, recorder, session, messages, _ = self.make_engine(
+            batches=[], outcomes=[RuntimeError("busy"), "Раз два"], stats=[good_stats(), good_stats()]
+        )
+        frames = [object(), object()]
+        recorder.get_frames_since = lambda start: (frames[start:], len(frames), 16000)
+        recorder.release_before = Mock()
+        with self.assertRaisesRegex(RuntimeError, "busy"):
+            engine._consume_available()
+        recorder.release_before.assert_not_called()
+        frames.append(object())
+        engine._consume_available()
+        self.assertEqual([call[0] for call in session.calls], [frames[:2], frames])
+        recorder.release_before.assert_called_once_with(3)
+        result = messages.get_nowait().payload
+        self.assertEqual((result.commit_meta["first_frame"], result.commit_meta["end_frame"]), (0, 3))
+        self.assertTrue(messages.empty())
 
     def test_speech_pause_emits_typed_result_and_advances_cursor(self):
         engine, recorder, session, messages, _reset = self.make_engine(

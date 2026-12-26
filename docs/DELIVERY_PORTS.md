@@ -1,6 +1,6 @@
 # ZeTer VoiceFlow — Delivery Ports & Desktop Side-Effect Boundary
 
-Architecture 2.8 map for ChatGPT/Codex and developers. Read this when planned realtime text is correct but paste/voice action behavior, target focus, clipboard fallback or commit-after-delivery semantics are involved.
+Read this when planned realtime text is correct but paste/voice action behavior, target focus, clipboard fallback or commit-after-delivery semantics are involved.
 
 ## Pipeline
 
@@ -137,8 +137,8 @@ Tests may inject fake ports.
 
 ## Presentation boundary
 
-`app/streaming.py` may:
-- render planned text in Tk widgets;
+`app/worker_dispatch.py` may:
+- append planned text to the editor via `app/ui.py`;
 - log delivery result;
 - update status/notifications;
 - call `record_commit()` after successful delivery;

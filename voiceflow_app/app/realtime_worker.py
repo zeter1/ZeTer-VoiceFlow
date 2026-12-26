@@ -15,6 +15,7 @@ import time
 from typing import Callable, Optional, Protocol
 
 from ..core.realtime_policy import (
+    ChunkCommitDecision,
     RealtimeTimingPolicy,
     decide_chunk_commit,
     should_process_final_chunk,
@@ -84,6 +85,15 @@ class RealtimeWorkerSnapshot:
     bad_filtered_streak: int
 
 
+@dataclass(frozen=True)
+class _Chunk:
+    frames: list[object]
+    end: int
+    stats: dict[str, float]
+    decision: ChunkCommitDecision
+    final: bool
+
+
 class RealtimeWorkerEngine:
     def __init__(
         self,
@@ -96,6 +106,7 @@ class RealtimeWorkerEngine:
         context_reset_event: ResetEvent,
         clean_chunk: CleanChunkFn,
         dedupe_chunk: DedupeChunkFn,
+        literal_fallback: Optional[Callable[[str], str]] = None,
         audio_stats: AudioStatsFn = stream_audio_stats,
         sleep: SleepFn = time.sleep,
     ):
@@ -106,6 +117,7 @@ class RealtimeWorkerEngine:
         self.context_reset_event = context_reset_event
         self.clean_chunk = clean_chunk
         self.dedupe_chunk = dedupe_chunk
+        self.literal_fallback = literal_fallback
         self.audio_stats = audio_stats
         self.sleep = sleep
         self.last_frame_index = int(start_frame_index)
@@ -162,6 +174,36 @@ class RealtimeWorkerEngine:
         is_final: bool = False,
     ) -> None:
         self._reset_context_if_requested()
+        chunk = self._select_chunk(frames, new_index, sample_rate, is_final)
+        if chunk is None:
+            return
+
+        # On an exception keep the old cursor so the same audio can be retried.
+        transcript = self.session_controller.transcribe_frames(
+            chunk.frames, self._transcription_request(),
+            prefix="stream_stable_chunk", session_id=self.config.session_id,
+        )
+        if transcript is None:
+            self.last_frame_index = int(chunk.end)
+            return
+        try:
+            self._process_transcript(chunk, transcript.raw_text)
+            self.last_frame_index = int(chunk.end)
+        finally:
+            self._release_wav(transcript.wav_path)
+
+    @staticmethod
+    def _release_wav(wav_path: Path | BytesIO | None) -> None:
+        if wav_path is not None:
+            try:
+                if hasattr(wav_path, "close"):
+                    wav_path.close()
+                else:
+                    wav_path.unlink(missing_ok=True)
+            except Exception:
+                pass
+
+    def _select_chunk(self, frames, new_index, sample_rate, is_final) -> _Chunk | None:
         if not frames:
             self.last_frame_index = int(new_index)
             return
@@ -180,190 +222,150 @@ class RealtimeWorkerEngine:
                 frames = frames[:cut]
                 stats = self.audio_stats(frames, sample_rate)
 
-        duration = float(stats["duration"])
-        pause_seconds = decision.pause_seconds
-        sentence_pause = decision.sentence_pause
-        has_pause = decision.has_pause
-        forced_commit = decision.forced_commit
-        sentence_end_pause_seconds = self.config.timing.sentence_end_pause_seconds
-
         if not is_final:
+            self._log_trigger(stats, decision, new_index)
+        return _Chunk(frames, new_index, stats, decision, is_final)
+
+    def _log_trigger(self, stats, decision, new_index):
+        log_info(
+            "Realtime commit triggered",
+            session_id=self.config.session_id,
+            duration=round(float(stats["duration"]), 3),
+            trailing_silence=round(float(stats["trailing_silence"]), 3),
+            speech_trailing_silence=round(float(stats.get("speech_trailing_silence", 0.0)), 3),
+            pause_seconds=round(decision.pause_seconds, 3),
+            sentence_pause=decision.sentence_pause,
+            sentence_end_pause_seconds=round(self.config.timing.sentence_end_pause_seconds, 3),
+            forced_commit=decision.forced_commit,
+            has_pause=decision.has_pause,
+            frame_index=new_index,
+            peak=round(float(stats.get("peak", 0.0)), 5),
+            rms=round(float(stats.get("rms", 0.0)), 5),
+            peak_to_rms=round(float(stats.get("peak_to_rms", 0.0)), 3),
+            active_ratio=round(float(stats.get("active_ratio", 0.0)), 3),
+            streaming_vad_filter=self.config.timing.streaming_vad_filter,
+            decision_reason=decision.reason,
+        )
+
+    def _process_transcript(self, chunk: _Chunk, transcribed_raw: str) -> None:
+        raw_text_for_end = (transcribed_raw or "").strip()
+        raw_had_ellipsis = bool(re.search(r"(?:\.{2,}|…)[\s.!?…]*$", raw_text_for_end))
+        whisper_sentence_end = (
+            bool(re.search(r"[.!?][\"'»\)\]]*$", raw_text_for_end)) and not raw_had_ellipsis
+        )
+        keep_sentence_end = bool(chunk.final or chunk.decision.sentence_pause or whisper_sentence_end)
+        raw, cleaned = self.clean_chunk(transcribed_raw, keep_sentence_end)
+        literal_only = False
+        if not raw and not cleaned and self.literal_fallback is not None:
+            raw = cleaned = self.literal_fallback(transcribed_raw)
+            literal_only = True
+        if not raw and not cleaned:
+            self.bad_filtered_streak += 1
+            self._log_chunk(chunk, whisper_sentence_end, keep_sentence_end, filtered=True)
+            return
+
+        raw_delta, clean_delta = self._text_delta(raw, cleaned)
+        if not raw_delta and not clean_delta:
+            return
+        payload = self._build_payload(chunk, raw_delta, clean_delta, whisper_sentence_end, keep_sentence_end)
+        if literal_only:
+            payload.commit_meta["literal_only"] = True
+        else:
+            self._update_context(raw_delta, clean_delta)
+        self._log_chunk(chunk, whisper_sentence_end, keep_sentence_end, filtered=False)
+        self.bad_filtered_streak = 0
+        put_worker_message(self.message_queue, WorkerMessageKind.STREAM_RESULT, payload)
+
+    def _text_delta(self, raw: str, cleaned: str) -> tuple[str, str]:
+        raw_delta = self.dedupe_chunk(self.committed_raw_context, raw)
+        clean_delta = self.dedupe_chunk(self.committed_clean_context, cleaned)
+        return raw_delta or clean_delta, clean_delta or raw_delta
+
+    def _update_context(self, raw_delta: str, clean_delta: str) -> None:
+        raw_context_delta, raw_context_command = split_trailing_voice_control_command(raw_delta)
+        clean_context_delta, clean_context_command = split_trailing_voice_control_command(clean_delta)
+        if raw_context_command is None:
+            raw_context_delta = raw_delta
+        if clean_context_command is None:
+            clean_context_delta = clean_delta
+        if raw_context_delta:
+            self.committed_raw_context = f"{self.committed_raw_context} {raw_context_delta}".strip()[-1000:]
+        if clean_context_delta:
+            self.committed_clean_context = f"{self.committed_clean_context} {clean_context_delta}".strip()[-1000:]
+
+    def _build_payload(self, chunk, raw_delta, clean_delta, whisper_sentence_end, keep_sentence_end):
+        stats, decision = chunk.stats, chunk.decision
+
+        commit_meta = {
+            "first_frame": self.last_frame_index,
+            "end_frame": int(chunk.end),
+            "pause_seconds": decision.pause_seconds,
+            "trailing_silence": float(stats.get("trailing_silence", 0.0)),
+            "speech_trailing_silence": float(stats.get("speech_trailing_silence", 0.0)),
+            "sentence_pause": bool(decision.sentence_pause),
+            "sentence_end_pause_seconds": float(self.config.timing.sentence_end_pause_seconds),
+            "has_pause": bool(decision.has_pause),
+            "forced_commit": bool(decision.forced_commit),
+            "whisper_sentence_end": bool(whisper_sentence_end),
+            "keep_sentence_end": bool(keep_sentence_end),
+            "raw_text": raw_delta,
+        }
+        return StreamResultPayload(
+            session_id=self.config.session_id, raw=raw_delta, cleaned=clean_delta,
+            origin=self.config.origin, stream_mode=self.config.mode,
+            is_final=chunk.final, commit_meta=commit_meta,
+        )
+
+    def _log_chunk(self, chunk, whisper_sentence_end, keep_sentence_end, *, filtered):
+        stats, decision = chunk.stats, chunk.decision
+        duration = float(stats["duration"])
+        details = {}
+        if filtered:
+            details = dict(
+                reason="bad_or_empty_stream_text",
+                bad_filtered_streak=self.bad_filtered_streak,
+                retain_audio_for_retry=False,
+                retry_after_frame_index=None,
+            )
+        log_dictation_text(
+            "stream_filtered" if filtered else "stream_chunk",
+            session_id=self.config.session_id,
+            origin=self.config.origin,
+            mode=self.config.mode,
+            model=self.config.model_name,
+            language=self.config.language,
+            device=self.config.inference_device,
+            compute_type=self.config.compute_type,
+            speed_profile=self.config.speed_profile,
+            is_final=chunk.final,
+            has_pause=decision.has_pause,
+            forced_commit=decision.forced_commit,
+            audio_duration=round(duration, 3),
+            trailing_silence=round(float(stats["trailing_silence"]), 3),
+            speech_trailing_silence=round(float(stats.get("speech_trailing_silence", 0.0)), 3),
+            pause_seconds=round(decision.pause_seconds, 3),
+            sentence_pause=bool(decision.sentence_pause),
+            sentence_end_pause_seconds=round(self.config.timing.sentence_end_pause_seconds, 3),
+            whisper_sentence_end=bool(whisper_sentence_end),
+            keep_sentence_end=bool(keep_sentence_end),
+            peak=round(float(stats.get("peak", 0.0)), 5),
+            rms=round(float(stats.get("rms", 0.0)), 5),
+            peak_to_rms=round(float(stats.get("peak_to_rms", 0.0)), 3),
+            active_ratio=round(float(stats.get("active_ratio", 0.0)), 3),
+            streaming_vad_filter=self.config.timing.streaming_vad_filter,
+            **details,
+        )
+        if filtered:
             log_info(
-                "Realtime commit triggered",
+                "Realtime chunk filtered as hallucination/noise",
                 session_id=self.config.session_id,
+                retain_audio_for_retry=False,
+                bad_filtered_streak=self.bad_filtered_streak,
                 duration=round(duration, 3),
-                trailing_silence=round(float(stats["trailing_silence"]), 3),
-                speech_trailing_silence=round(float(stats.get("speech_trailing_silence", 0.0)), 3),
-                pause_seconds=round(pause_seconds, 3),
-                sentence_pause=sentence_pause,
-                sentence_end_pause_seconds=round(sentence_end_pause_seconds, 3),
-                forced_commit=forced_commit,
-                has_pause=has_pause,
-                frame_index=new_index,
                 peak=round(float(stats.get("peak", 0.0)), 5),
                 rms=round(float(stats.get("rms", 0.0)), 5),
-                peak_to_rms=round(float(stats.get("peak_to_rms", 0.0)), 3),
                 active_ratio=round(float(stats.get("active_ratio", 0.0)), 3),
-                streaming_vad_filter=self.config.timing.streaming_vad_filter,
-                decision_reason=decision.reason,
             )
-
-        wav_path: Optional[Path | BytesIO] = None
-        try:
-            transcript = self.session_controller.transcribe_frames(
-                frames,
-                self._transcription_request(),
-                prefix="stream_stable_chunk",
-                session_id=self.config.session_id,
-            )
-            if transcript is None:
-                self.last_frame_index = int(new_index)
-                return
-
-            wav_path = transcript.wav_path
-            transcribed_raw = transcript.raw_text
-            raw_text_for_end = (transcribed_raw or "").strip()
-            raw_had_ellipsis = bool(re.search(r"(?:\.{2,}|…)[\s.!?…]*$", raw_text_for_end))
-            whisper_sentence_end = (
-                bool(re.search(r"[.!?][\"'»\)\]]*$", raw_text_for_end)) and not raw_had_ellipsis
-            )
-            keep_sentence_end = bool(is_final or sentence_pause or whisper_sentence_end)
-            raw, cleaned = self.clean_chunk(transcribed_raw, keep_sentence_end)
-
-            if not raw and not cleaned:
-                self.bad_filtered_streak += 1
-                log_dictation_text(
-                    "stream_filtered",
-                    session_id=self.config.session_id,
-                    origin=self.config.origin,
-                    mode=self.config.mode,
-                    reason="bad_or_empty_stream_text",
-                    model=self.config.model_name,
-                    language=self.config.language,
-                    device=self.config.inference_device,
-                    compute_type=self.config.compute_type,
-                    speed_profile=self.config.speed_profile,
-                    is_final=is_final,
-                    has_pause=has_pause,
-                    forced_commit=forced_commit,
-                    audio_duration=round(duration, 3),
-                    trailing_silence=round(float(stats["trailing_silence"]), 3),
-                    speech_trailing_silence=round(float(stats.get("speech_trailing_silence", 0.0)), 3),
-                    pause_seconds=round(pause_seconds, 3),
-                    sentence_pause=bool(sentence_pause),
-                    sentence_end_pause_seconds=round(sentence_end_pause_seconds, 3),
-                    whisper_sentence_end=bool(whisper_sentence_end),
-                    keep_sentence_end=bool(keep_sentence_end),
-                    peak=round(float(stats.get("peak", 0.0)), 5),
-                    rms=round(float(stats.get("rms", 0.0)), 5),
-                    peak_to_rms=round(float(stats.get("peak_to_rms", 0.0)), 3),
-                    active_ratio=round(float(stats.get("active_ratio", 0.0)), 3),
-                    streaming_vad_filter=self.config.timing.streaming_vad_filter,
-                    bad_filtered_streak=self.bad_filtered_streak,
-                    retain_audio_for_retry=False,
-                    retry_after_frame_index=None,
-                )
-                log_info(
-                    "Realtime chunk filtered as hallucination/noise",
-                    session_id=self.config.session_id,
-                    retain_audio_for_retry=False,
-                    bad_filtered_streak=self.bad_filtered_streak,
-                    duration=round(duration, 3),
-                    peak=round(float(stats.get("peak", 0.0)), 5),
-                    rms=round(float(stats.get("rms", 0.0)), 5),
-                    active_ratio=round(float(stats.get("active_ratio", 0.0)), 3),
-                )
-                self.last_frame_index = int(new_index)
-                return
-
-            raw_delta = self.dedupe_chunk(self.committed_raw_context, raw)
-            clean_delta = self.dedupe_chunk(self.committed_clean_context, cleaned)
-            if raw_delta or clean_delta:
-                if not raw_delta:
-                    raw_delta = clean_delta
-                if not clean_delta:
-                    clean_delta = raw_delta
-
-                raw_context_delta, raw_context_command = split_trailing_voice_control_command(raw_delta)
-                clean_context_delta, clean_context_command = split_trailing_voice_control_command(clean_delta)
-                if raw_context_command is None:
-                    raw_context_delta = raw_delta
-                if clean_context_command is None:
-                    clean_context_delta = clean_delta
-                if raw_context_delta:
-                    self.committed_raw_context = (self.committed_raw_context + " " + raw_context_delta).strip()[
-                        -1000:
-                    ]
-                if clean_context_delta:
-                    self.committed_clean_context = (
-                        self.committed_clean_context + " " + clean_context_delta
-                    ).strip()[-1000:]
-
-                commit_meta = {
-                    "first_frame": self.last_frame_index,
-                    "end_frame": int(new_index),
-                    "pause_seconds": pause_seconds,
-                    "trailing_silence": float(stats.get("trailing_silence", 0.0)),
-                    "speech_trailing_silence": float(stats.get("speech_trailing_silence", 0.0)),
-                    "sentence_pause": bool(sentence_pause),
-                    "sentence_end_pause_seconds": float(sentence_end_pause_seconds),
-                    "has_pause": bool(has_pause),
-                    "forced_commit": bool(forced_commit),
-                    "whisper_sentence_end": bool(whisper_sentence_end),
-                    "keep_sentence_end": bool(keep_sentence_end),
-                    "raw_text": raw_delta,
-                }
-                log_dictation_text(
-                    "stream_chunk",
-                    session_id=self.config.session_id,
-                    origin=self.config.origin,
-                    mode=self.config.mode,
-                    model=self.config.model_name,
-                    language=self.config.language,
-                    device=self.config.inference_device,
-                    compute_type=self.config.compute_type,
-                    speed_profile=self.config.speed_profile,
-                    is_final=is_final,
-                    has_pause=has_pause,
-                    forced_commit=forced_commit,
-                    audio_duration=round(duration, 3),
-                    trailing_silence=round(float(stats["trailing_silence"]), 3),
-                    speech_trailing_silence=round(float(stats.get("speech_trailing_silence", 0.0)), 3),
-                    pause_seconds=round(pause_seconds, 3),
-                    sentence_pause=bool(sentence_pause),
-                    sentence_end_pause_seconds=round(sentence_end_pause_seconds, 3),
-                    whisper_sentence_end=bool(whisper_sentence_end),
-                    keep_sentence_end=bool(keep_sentence_end),
-                    peak=round(float(stats.get("peak", 0.0)), 5),
-                    rms=round(float(stats.get("rms", 0.0)), 5),
-                    peak_to_rms=round(float(stats.get("peak_to_rms", 0.0)), 3),
-                    active_ratio=round(float(stats.get("active_ratio", 0.0)), 3),
-                    streaming_vad_filter=self.config.timing.streaming_vad_filter,
-                )
-                self.bad_filtered_streak = 0
-                put_worker_message(
-                    self.message_queue,
-                    WorkerMessageKind.STREAM_RESULT,
-                    StreamResultPayload(
-                        session_id=self.config.session_id,
-                        raw=raw_delta,
-                        cleaned=clean_delta,
-                        origin=self.config.origin,
-                        stream_mode=self.config.mode,
-                        is_final=is_final,
-                        commit_meta=commit_meta,
-                    ),
-                )
-            self.last_frame_index = int(new_index)
-        finally:
-            if wav_path is not None:
-                try:
-                    if hasattr(wav_path, "close"):
-                        wav_path.close()
-                    else:
-                        wav_path.unlink(missing_ok=True)
-                except Exception:
-                    pass
 
     def _consume_available(self, *, final=False):
         while True:

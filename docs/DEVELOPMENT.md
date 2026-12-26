@@ -55,7 +55,7 @@ python -m unittest discover -s tests -v
 
 Code change -> CHANGELOG.md.
 Новый Windows binary -> также RELEASE_NOTES_RU.md + commit marker [package].
-После push проверить final Actions run и release assets/checksum.
+После push проверить final Actions run и release assets/checksum. Тег сборки формирует workflow из короткого SHA коммита (build-<short_sha>). Отдельного номера версии приложения в исходниках нет.
 
 ## Evidence labels
 

@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import Mock
+from voiceflow_app.app.hotkeys import HotkeyMixin
+from voiceflow_app.settings import AppSettings
+from voiceflow_app.worker_messages import HotkeyPressedPayload
 
 from voiceflow_app.core.hotkey_state import (
     HotkeyEdgeState,
@@ -123,6 +127,29 @@ class HotkeyStateTests(unittest.TestCase):
             ).action,
             "start_recording",
         )
+
+
+class HotkeyDispatchTests(unittest.TestCase):
+    def test_press_and_release_once(self):
+        app = HotkeyMixin()
+        app.settings = AppSettings()
+        app.held_session = None
+        app.recording_session_id = 10
+        app.capturing_key = False
+        app.hotkey_poll_generation = 9
+        app.stop_recording = Mock()
+        app.toggle_recording = Mock()
+        for generation in (8, 9):
+            payload = HotkeyPressedPayload(app.settings.hotkey, None, generation)
+            for down in (True, False):
+                app._handle_global_hotkey(payload, down)
+        app.toggle_recording.assert_called_once_with("hotkey", None, held=False)
+        app.stop_recording.assert_not_called()
+        app.settings.trigger = "hold"
+        app._handle_global_hotkey(payload, True)
+        app.held_session = 10
+        app._handle_global_hotkey(payload, False)
+        app.stop_recording.assert_called_once()
 
 
 if __name__ == "__main__":

@@ -32,15 +32,16 @@ class RecordingMixin:
         return runtime_settings.whisper_model
 
     def _select_microphone(self):
-        label = self.settings.microphone_label
         if UI_CHECK:
-            return
+            return True
+        if self.settings.microphone_label and not self.refresh_microphones(before_capture=True):
+            return False
+        label = self.settings.microphone_label
         devices = {name: idx for idx, name in self.microphone_options}
-        if label and label not in devices:
-            raise ValueError("Selected microphone unavailable")
-        self.recorder.device = devices.get(label)
+        self.recorder.device = devices[label] if label else None
         self.recorder.take_peak()
         self.level = self.last_peak = self.audio_warnings = 0
+        return True
 
     def toggle_recording(self, origin="main", captured_target=None, *, held=False):
         if self.recording:
@@ -67,7 +68,8 @@ class RecordingMixin:
         self.problem = ""
         self.block_commands = False
         try:
-            self._select_microphone()
+            if not self._select_microphone():
+                return
             session_id = self.session_controller.start_capture()
             self.record_started_at = time.monotonic()
             self.held_session = session_id if held else None
@@ -165,12 +167,12 @@ class RecordingMixin:
             self.session_controller.stop_capture(discard_frames=False)
         except Exception as exc:
             log_exception("Microphone stop failed", exc)
-            self.finalizing_recording = False
-            self.notice("Ошибка при остановке микрофона", True)
+            if self.origin == "hotkey":
+                self.paused = True  # Keep the entire remaining phrase, including command words.
+            self.block_commands = True
+            self.notice("Ошибка при остановке микрофона. Проверьте последние слова в черновике.", True)
         finally:
             self.streaming_stop_event.set()
-        if not self.finalizing_recording:
-            self.finish_session()
         self.publish_state()
 
     def finish_session(self):
@@ -228,7 +230,8 @@ class RecordingMixin:
             self.web.send({"micResult": self.signal_label(self.test_peak)})
             return
         try:
-            self._select_microphone()
+            if not self._select_microphone():
+                return
             self.test_peak = 0
             self.recorder.start()
             self.mic_test = time.monotonic()
