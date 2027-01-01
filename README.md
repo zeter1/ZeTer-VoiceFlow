@@ -522,11 +522,22 @@ CI проверяет компиляцию и автономные регрес�
 
 **Связаться со мной**
 
-[Сайт и портфолио](https://dkoles.com/) · [Email](mailto:zeter11@gmail.com) · [Telegram](https://t.me/zeter1) · [LinkedIn](https://www.linkedin.com/in/zeter/) · [GitHub](https://github.com/zeter1)
+- [Сайт и портфолио](https://dkoles.com/)
+- [Email](mailto:zeter11@gmail.com)
+- [Telegram](https://t.me/zeter1)
+- [LinkedIn](https://www.linkedin.com/in/zeter/)
+- [GitHub](https://github.com/zeter1)
 
 **Социальные сети**
 
-[Facebook](https://www.facebook.com/zeter1) · [VK](https://vk.ru/zeter1) · [Instagram](https://www.instagram.com/zeter1992/) · [TenChat](https://tenchat.ru/zeter) · [X](https://x.com/zeter1) · [Threads](https://www.threads.com/@zeter1992) · [OK](https://ok.ru/zeter1) · [Telegram-группа](https://t.me/zeterchat)
+- [Facebook](https://www.facebook.com/zeter1)
+- [VK](https://vk.ru/zeter1)
+- [Instagram](https://www.instagram.com/zeter1992/)
+- [TenChat](https://tenchat.ru/zeter)
+- [X](https://x.com/zeter1)
+- [Threads](https://www.threads.com/@zeter1992)
+- [OK](https://ok.ru/zeter1)
+- [Telegram-группа](https://t.me/zeterchat)
 
 ### Лицензия
 
