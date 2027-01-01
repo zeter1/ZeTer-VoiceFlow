@@ -523,7 +523,7 @@ Report problems and suggestions in [GitHub Issues](https://github.com/zeter1/ZeT
 **Get in touch**
 
 - [Website and portfolio](https://dkoles.com/)
-- [Email](mailto:zeter11@gmail.com)
+- `zeter11@gmail.com`
 - [Telegram](https://t.me/zeter1)
 - [LinkedIn](https://www.linkedin.com/in/zeter/)
 - [GitHub](https://github.com/zeter1)
